@@ -1,0 +1,257 @@
+#Requires AutoHotkey v2.0
+#Include motor_spammer.ahk
+#SingleInstance Force
+
+/**
+ * ============================================================================
+ * MACRO TOOL PRO v1.4 - Frontend (main.ahk)
+ * ============================================================================
+ * Interface otimizada:
+ * - Seletor de Janelas "Lado a Lado" (Abertas vs Alvo)
+ * - Filtro Rígido para processos Ragnarok/Ragexe nativo
+ * - Fallback global caso a lista de Alvo esteja vazia
+ */
+
+A_IconTip := "Macro Tool Pro - Rodando"
+TraySetIcon("shell32.dll", 45)
+
+; DEFINIÇÃO DINÂMICA DE TECLAS
+KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
+global ChkBoxes := Map()
+
+; MAPAS GLOBAIS DE JANELAS
+global MapAvailable := Map()
+global MapSelected := Map()
+global ArrAvailableHwnds := []
+global ArrSelectedHwnds := []
+
+; CORES
+CLR_BG       := "1a1a2e"
+CLR_BG2      := "16213e"
+CLR_TEXT     := "e0e0e0"
+CLR_DIM      := "888888"
+CLR_ACCENT   := "bb86fc"
+
+MainGui := Gui("+LastFound +MinSize500x620", "Macro Tool Pro v1.4")
+MainGui.BackColor := CLR_BG
+MainGui.MarginX := 25
+MainGui.MarginY := 15
+MainGui.SetFont("s10 c" CLR_TEXT, "Segoe UI")
+SetDarkWindowFrame(MainGui.Hwnd, true)
+
+; ==============================
+; HEADER
+; ==============================
+MainGui.SetFont("s20 Bold c" CLR_ACCENT)
+MainGui.Add("Text", "xm w450 Center", "⚡ Macro Tool Pro")
+MainGui.SetFont("s9 w400 c" CLR_DIM)
+MainGui.Add("Text", "xm w450 Center", "Spammer de Inputs - Edição Ragnarok")
+MainGui.Add("Text", "xm y+10 w450 h2 Background" CLR_ACCENT " 0x10")
+
+; ==================================
+; GERENCIADOR LADO A LADO
+; ==================================
+MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+MainGui.Add("Text", "xm y+15", "🎯  GERENCIADOR DE JANELAS DE JOGO")
+
+MainGui.SetFont("s9 w400 c" CLR_TEXT)
+MainGui.Add("Text", "xm y+5 w200", "Janelas Abertas:")
+MainGui.Add("Text", "x+50 yp w200", "Instâncias Alvo (Macro):")
+
+; Esquerda (Disponíveis)
+global LB_Available := MainGui.Add("ListBox", "xm y+5 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
+LB_Available.OnEvent("Change", UpdateBtnStates)
+
+; Botões no Meio
+global BtnAdd    := MainGui.Add("Button", "x+10 yp+15 w30 h25 +Disabled", "->")
+BtnAdd.OnEvent("Click", AddSelected)
+global BtnRefresh := MainGui.Add("Button", "xp y+5 w30 h25", "🔄")
+BtnRefresh.OnEvent("Click", RefreshWindowList)
+global BtnRemove := MainGui.Add("Button", "xp y+5 w30 h25 +Disabled", "<-")
+BtnRemove.OnEvent("Click", RemoveSelected)
+
+; Direita (Alvos)
+global LB_Selected := MainGui.Add("ListBox", "x+10 yp-55 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
+LB_Selected.OnEvent("Change", UpdateBtnStates)
+
+MainGui.SetFont("s8 w400 c" CLR_DIM)
+MainGui.Add("Text", "xm y+5 w450 Center", "* Se a lista 'Instâncias Alvo' estiver vazia, o macro funcionará em TODAS as janelas.")
+
+MainGui.Add("Text", "xm y+5 w450 h1 Background" CLR_DIM " 0x10")
+
+; ==============================
+; DELAY
+; ==============================
+MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+MainGui.Add("Text", "xm y+15", "⏱  DELAY (ms)")
+MainGui.SetFont("s9 w400 c" CLR_TEXT)
+DelayEdit := MainGui.Add("Edit", "xm y+5 w80 h25 Center Number Background" CLR_BG2 " c" CLR_TEXT, "50")
+DelayUpDn := MainGui.Add("UpDown", "Range1-5000", 50)
+MainGui.Add("Text", "x+10 yp+3", "ms (Intervalo constante da skill)")
+
+; ==============================
+; TECLAS DE ATIVAÇÃO
+; ==============================
+MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+MainGui.Add("Text", "xm y+15", "⌨  TECLAS DE ATIVAÇÃO")
+MainGui.SetFont("s8 w400 c" CLR_DIM)
+MainGui.Add("Text", "xm y+2", "☐ OFF  │  ☒ Só Tecla  │  ☑ Tecla + Mouse Click")
+
+MainGui.SetFont("s9 w400 c" CLR_TEXT)
+For Index, KeyName in KeysArray {
+    col := Mod(Index - 1, 2)
+    posOpts := (Index == 1) ? "xm+10 y+10" : ((col == 0) ? "xm+10 y+5" : "x+100 yp")
+    
+    cb := MainGui.Add("Checkbox", posOpts " w150 h25 Check3 c" CLR_TEXT, " " KeyName)
+    cb.Value := 0
+    cb.OnEvent("Click", HandleCheckClick)
+    ChkBoxes[KeyName] := cb
+}
+
+; ==============================
+; STATUS E INÍCIO
+; ==============================
+MainGui.SetFont("s14 Bold")
+global BtnStatus := MainGui.Add("Button", "xm y+20 w450 h50", "▶  LIGAR MACRO (OFF)")
+BtnStatus.OnEvent("Click", ToggleMotor)
+
+; FOOTER
+MainGui.SetFont("s8 w400 c" CLR_DIM)
+MainGui.Add("Text", "xm y+20 w450 Center", "Macro Tool Pro v1.4 │ Anti-Cheat Safe")
+
+MainGui.Show("w500 AutoSize")
+
+; INIT
+SpammerMotor.Init(ChkBoxes)
+RefreshWindowList()
+
+
+; ============================================================================
+; HANDLERS
+; ============================================================================
+
+HandleCheckClick(Ctrl, *) {
+    val := Ctrl.Value
+    if (val == 1)
+        Ctrl.Value := -1
+    else if (val == -1)
+        Ctrl.Value := 0
+    else if (val == 0)
+        Ctrl.Value := 1
+    SpammerMotor.ReloadKey(Ctrl)
+}
+
+ToggleMotor(*) {
+    global ArrSelectedHwnds
+    if (!SpammerMotor.IsActive) {
+        ; Passa pro Spammer a lista de janelas alvo (se Vazia, Spammer roda global mode)
+        SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
+        SpammerMotor.StartEngine(DelayEdit.Value)
+        BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
+    } else {
+        SpammerMotor.StopEngine()
+        BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
+    }
+}
+
+RefreshWindowList(*) {
+    global MapAvailable, MapSelected
+    MapAvailable.Clear()
+    
+    For hwnd in WinGetList() {
+        title := WinGetTitle(hwnd)
+        Try pName := WinGetProcessName(hwnd)
+        pName := pName ?? ""
+        
+        if (title == "" || InStr(title, "Macro Tool Pro") || title == "Program Manager")
+            continue
+            
+        ; Filtro restrito ao Ragnarok
+        isRag := (InStr(title, "Ragnarok") || InStr(pName, "ragexe", false) || InStr(pName, "rag", false))
+        if (!isRag)
+            continue
+            
+        if (!MapSelected.Has(hwnd))
+            MapAvailable[hwnd] := "[" pName "] " title " (" hwnd ")"
+    }
+    
+    UpdateListsUI()
+}
+
+UpdateListsUI() {
+    global LB_Available, LB_Selected, MapAvailable, MapSelected
+    global ArrAvailableHwnds, ArrSelectedHwnds
+    
+    LB_Available.Delete()
+    ArrAvailableHwnds := []
+    itemsA := []
+    For hwnd, entry in MapAvailable {
+        ArrAvailableHwnds.Push(hwnd)
+        itemsA.Push(entry)
+    }
+    if (itemsA.Length > 0)
+        LB_Available.Add(itemsA)
+        
+    LB_Selected.Delete()
+    ArrSelectedHwnds := []
+    itemsS := []
+    For hwnd, entry in MapSelected {
+        ArrSelectedHwnds.Push(hwnd)
+        itemsS.Push(entry)
+    }
+    if (itemsS.Length > 0)
+        LB_Selected.Add(itemsS)
+        
+    UpdateBtnStates()
+}
+
+UpdateBtnStates(*) {
+    global LB_Available, LB_Selected, BtnAdd, BtnRemove
+    
+    ; Habilita/Desabilita botão Adicionar
+    valA := LB_Available.Value
+    BtnAdd.Enabled := (Type(valA) == "Array" ? valA.Length > 0 : valA > 0)
+    
+    ; Habilita/Desabilita botão Remover
+    valS := LB_Selected.Value
+    BtnRemove.Enabled := (Type(valS) == "Array" ? valS.Length > 0 : valS > 0)
+}
+
+AddSelected(*) {
+    global LB_Available, MapAvailable, MapSelected, ArrAvailableHwnds
+    indices := LB_Available.Value
+    if (Type(indices) != "Array")
+        indices := [indices]
+        
+    For idx in indices {
+        if (idx > 0 && idx <= ArrAvailableHwnds.Length) {
+            hwnd := ArrAvailableHwnds[idx]
+            MapSelected[hwnd] := MapAvailable[hwnd]
+        }
+    }
+    RefreshWindowList()
+}
+
+RemoveSelected(*) {
+    global LB_Selected, MapAvailable, MapSelected, ArrSelectedHwnds
+    indices := LB_Selected.Value
+    if (Type(indices) != "Array")
+        indices := [indices]
+        
+    For idx in indices {
+        if (idx > 0 && idx <= ArrSelectedHwnds.Length) {
+            hwnd := ArrSelectedHwnds[idx]
+            MapSelected.Delete(hwnd)
+        }
+    }
+    RefreshWindowList()
+}
+
+SetDarkWindowFrame(hwnd, boolEnable) {
+    if VerCompare(A_OSVersion, "10.0.17763") >= 0 {
+        attr := VerCompare(A_OSVersion, "10.0.18985") >= 0 ? 20 : 19
+        DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", attr, "int*", boolEnable, "int", 4)
+    }
+}
+
+MainGui.OnEvent("Close", (*) => ExitApp())
