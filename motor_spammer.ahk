@@ -1,143 +1,258 @@
 #Requires AutoHotkey v2.0
+#Include Lib\AutoHotInterception.ahk
 
 /**
  * ============================================================================
- * MOTOR_SPAMMER.AHK - Backend Logic
+ * MOTOR_SPAMMER.AHK v6.0 - GameGuard Bypass via AutoHotInterception
  * ============================================================================
- * Responsável pelo laço de repetição de alta performance e interceptação de 
- * IO nativo via Hotkeys dinâmicos.
- * 
- * Anti-Cheat Safe: Não lê/escreve memória de processos.
  *
- * CORREÇÃO CRÍTICA v1.2:
- * - Usa prefixo "$" nos hotkeys para evitar auto-triggering recursivo.
- *   Sem o "$", o SendEvent re-dispara o próprio hotkey, causando stack overflow.
- * - Usa SendInput ao invés de SendEvent para maior performance e confiabilidade.
- * - Adiciona suporte a TargetWindow para direcionar inputs.
+ * Adicionado Método 5: Interception Driver (AHI).
+ * Envia scancodes em nível de hardware, bypassando a flag LLKHF_INJECTED.
  */
+
+; ── Mapas de Scan Codes e Virtual Keys ──
+global ScanCodeMap := Map(
+    "1", 0x02, "2", 0x03, "3", 0x04, "4", 0x05, "5", 0x06,
+    "F1", 0x3B, "F2", 0x3C, "F3", 0x3D, "F4", 0x3E, "F5", 0x3F
+)
+global VKeyMap := Map(
+    "1", 0x31, "2", 0x32, "3", 0x33, "4", 0x34, "5", 0x35,
+    "F1", 0x70, "F2", 0x71, "F3", 0x72, "F4", 0x73, "F5", 0x74
+)
 
 Class SpammerMotor {
     Static IsActive := false
     Static GlobalDelay := 50
-    Static BoundFuncs := Map()
-    Static Controls := Map()         ; Referência global aos controles da UI
-    Static TargetHwnds := []         ; Array de HWNDs das janelas alvos
+    Static Controls := Map()
+    Static TargetHwnds := []
+    Static Timers := Map()
+    Static SendMethod := "AHI" ; Padrão novo
+    
+    ; Setup global AHI
+    Static AHI_Context := ""
+    Static _KeybId := 1
+    Static _MouseId := 11
 
-    /**
-     * Inicializa o motor fornecendo o mapa de controles da UI
-     */
+    ; -----------------------------------------------------------------
+    ; API PÚBLICA
+    ; -----------------------------------------------------------------
+
     Static Init(CtrlMap) {
         this.Controls := CtrlMap
+        
+        Try {
+            this.AHI_Context := AutoHotInterception()
+            devices := this.AHI_Context.GetDeviceList()
+            ; Encontra o 1º teclado e 1º mouse válidos
+            for id, dev in devices {
+                if (dev.IsMouse == 0) {
+                    this._KeybId := id
+                    break
+                }
+            }
+            for id, dev in devices {
+                if (dev.IsMouse == 1) {
+                    this._MouseId := id
+                    break
+                }
+            }
+        } Catch Error as e {
+            ; Se driver não carregou, ignora erro silenciosamente
+            ; UI não vai quebrar se usuário escolher outro método
+        }
     }
 
-    /**
-     * Define a lista de janelas-alvo para o envio de inputs
-     */
     Static SetTargetWindows(hwndList) {
         this.TargetHwnds := hwndList
     }
 
-    /**
-     * Inicia o motor sincronizando o estado atual dos hotkeys
-     */
-    Static StartEngine(DelayVal) {
+    Static SetSendMethod(method) {
+        this.SendMethod := method
+    }
+
+    Static StartEngine(delayMs) {
         this.IsActive := true
-        this.GlobalDelay := Integer(DelayVal)
-        
-        For Key, Ctrl in this.Controls {
-            this.ReloadKey(Ctrl, true)
+        this.GlobalDelay := Max(1, Integer(delayMs))
+
+        For keyName, ctrl in this.Controls {
+            if (ctrl.Value != 0)
+                this._StartKey(keyName)
         }
     }
 
-    /**
-     * Para o motor e desliga todos os hotkeys ativos para liberar o sistema
-     */
     Static StopEngine() {
         this.IsActive := false
-        For Key, Ctrl in this.Controls {
-            Try Hotkey("~$*" Key, "Off")
+        For keyName, timerFn in this.Timers {
+            SetTimer(timerFn, 0)
+        }
+        this.Timers.Clear()
+    }
+
+    Static ReloadKey(ctrl) {
+        if (!this.IsActive)
+            return
+        keyName := Trim(ctrl.Text)
+        if (ctrl.Value == 0) {
+            this._StopKey(keyName)
+        } else {
+            this._StartKey(keyName)
         }
     }
 
-    /**
-     * Atualiza o estado de um hotkey específico com base no valor do tri-state
-     */
-    Static ReloadKey(Ctrl, SkipCheck := false) {
-        if (!this.IsActive && !SkipCheck) {
+    ; -----------------------------------------------------------------
+    ; TIMER MANAGEMENT
+    ; -----------------------------------------------------------------
+
+    Static _StartKey(keyName) {
+        if (this.Timers.Has(keyName))
             return
-        }
-        
-        KeyName := Trim(Ctrl.Text)
-        State := Ctrl.Value ; 0: Off, 1: Check+Mouse, -1: Keys Only
-        
-        If (State == 0) {
-            Try Hotkey("~$*" KeyName, "Off")
-        } Else {
-            ; Cria o callback se não existir para evitar recriação de objetos
-            If (!this.BoundFuncs.Has(KeyName)) {
-                this.BoundFuncs[KeyName] := ObjBindMethod(this, "ExecuteSpam", KeyName)
-            }
-            Try Hotkey("~$*" KeyName, this.BoundFuncs[KeyName], "On")
+        timerFn := ObjBindMethod(this, "_Tick", keyName)
+        this.Timers[keyName] := timerFn
+        SetTimer(timerFn, this.GlobalDelay)
+    }
+
+    Static _StopKey(keyName) {
+        if (this.Timers.Has(keyName)) {
+            SetTimer(this.Timers[keyName], 0)
+            this.Timers.Delete(keyName)
         }
     }
 
-    /**
-     * Core do Spammer: Loop assíncrono disparado pelo Hotkey
-     */
-    Static ExecuteSpam(KeyName, *) {
-        ; Verificação de segurança para o controle
-        If (!this.Controls.Has(KeyName))
+    ; -----------------------------------------------------------------
+    ; TICK
+    ; -----------------------------------------------------------------
+
+    Static _Tick(keyName, *) {
+        if (!this.IsActive) {
+            this._StopKey(keyName)
+            return
+        }
+        if (!this.Controls.Has(keyName)) {
+            this._StopKey(keyName)
+            return
+        }
+
+        ctrl := this.Controls[keyName]
+        state := ctrl.Value
+        if (state == 0) {
+            this._StopKey(keyName)
+            return
+        }
+
+        ; Não enviar se tecla física não pressionada
+        if (!GetKeyState(keyName))
             return
 
-        Ctrl := this.Controls[KeyName]
+        doClick := (state == 1)
+
+        switch this.SendMethod {
+            case "AHI":        this._DoAHI(keyName, doClick)
+            case "ScanCode":   this._DoScanCode(keyName, doClick)
+            case "Standard":   this._DoStandard(keyName, doClick)
+            case "SendPlay":   this._DoSendPlay(keyName, doClick)
+            case "PostMessage": this._DoPostMessage(keyName, doClick)
+            default:           this._DoAHI(keyName, doClick)
+        }
+    }
+
+    ; =================================================================
+    ; MÉTODO 5: AUTOHOTINTERCEPTION (Driver Ring 0) -- THE ULTIMATE BYPASS
+    ; =================================================================
+    Static _DoAHI(keyName, doClick) {
+        if (!ScanCodeMap.Has(keyName) || !IsObject(this.AHI_Context))
+            return
+            
+        sc := ScanCodeMap[keyName]
         
-        ; Loop enquanto a tecla física está pressionada E o motor está ligado
-        While (this.IsActive && GetKeyState(KeyName, "P")) {
-            State := Ctrl.Value ; Re-checagem interna para permitir mudanças on-the-fly
-            
-            If (State == 0)
-                break
-            
-            ; Configuração de delay para jogos (DirectInput/Admin)
-            SetKeyDelay(10, 10)
-            SetMouseDelay(10)
-            
-            ; Se não houver janelas selecionadas, envia globalmente (modo legado/simples)
-            If (this.TargetHwnds.Length == 0) {
-                SendEvent("{" KeyName "}")
-                If (State == 1)
-                    Click()
-            } Else {
-                ; Itera entre todas as janelas selecionadas (Suporte multi-janela real)
-                For targetHwnd in this.TargetHwnds {
-                    If !WinExist("ahk_id " targetHwnd)
-                        continue
-                        
-                    TargetStr := "ahk_id " targetHwnd
-                    
-                    ; 1. Envio da Tecla (Background safe)
-                    ControlSend("{" KeyName "}",, TargetStr)
-                    
-                    ; 2. Envio do Clique (Resiliência contra Error 0)
-                    If (State == 1) {
-                        Try {
-                            ; Sincroniza coordenadas relativas à janela ativa para replicar o clique
-                            CoordMode("Mouse", "Window")
-                            MouseGetPos(&mX, &mY)
-                            
-                            ; Tenta o clique de background
-                            ControlClick("X" mX " Y" mY, TargetStr,,,, "NA")
-                        } Catch Error as err {
-                            ; Se o jogo bloquear (Error 0) e for a janela ativa, tentamos o clique físico
-                            if WinActive(TargetStr)
-                                Click()
-                        }
-                    }
+        ; Enviar Key Down e Up via driver Kernel
+        Try this.AHI_Context.SendKeyEvent(this._KeybId, sc, 1)
+        Sleep(10)
+        Try this.AHI_Context.SendKeyEvent(this._KeybId, sc, 0)
+        
+        if (doClick) {
+            ; Botão Esquerdo Down (btn=0)
+            Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 1)
+            Sleep(10)
+            ; Botão Esquerdo Up
+            Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 0)
+        }
+    }
+
+    ; =================================================================
+    ; OUTROS MÉTODOS MANTIDOS COMO BACKUP
+    ; =================================================================
+
+    Static _DoScanCode(keyName, doClick) {
+        if (!ScanCodeMap.Has(keyName))
+            return
+        sc := ScanCodeMap[keyName]
+        this._RawKeyboard(sc, 0x0008)
+        Sleep(10)
+        this._RawKeyboard(sc, 0x000A)
+        if (doClick)
+            this._RawMouseClick()
+    }
+
+    Static _DoStandard(keyName, doClick) {
+        Send("{" keyName "}")
+        if (doClick)
+            Click()
+    }
+
+    Static _DoSendPlay(keyName, doClick) {
+        SendPlay("{" keyName "}")
+        if (doClick)
+            SendPlay("{Click}")
+    }
+
+    Static _DoPostMessage(keyName, doClick) {
+        if (!VKeyMap.Has(keyName))
+            return
+        vk := VKeyMap[keyName]
+        sc := ScanCodeMap.Has(keyName) ? ScanCodeMap[keyName] : 0
+        target := "A"
+        if (this.TargetHwnds.Length > 0) {
+            for hwnd in this.TargetHwnds {
+                if WinExist("ahk_id " hwnd) {
+                    target := "ahk_id " hwnd
+                    break
                 }
             }
-            
-            ; Controle de frequência seguro
-            Sleep(Max(1, this.GlobalDelay))
         }
+        lParamDown := 1 | (sc << 16)
+        lParamUp := 1 | (sc << 16) | (0xC0000000)
+        Try PostMessage(0x100, vk, lParamDown,, target)
+        Sleep(10)
+        Try PostMessage(0x101, vk, lParamUp,, target)
+        if (doClick) {
+            Try PostMessage(0x201, 0, 0,, target)
+            Sleep(10)
+            Try PostMessage(0x202, 0, 0,, target)
+        }
+    }
+
+    Static _RawKeyboard(scanCode, flags) {
+        off := (A_PtrSize == 8) ? 8 : 4
+        sz := (A_PtrSize == 8) ? 40 : 28
+        input := Buffer(sz, 0)
+        NumPut("UInt", 1, input, 0)
+        NumPut("UShort", 0, input, off)
+        NumPut("UShort", scanCode, input, off + 2)
+        NumPut("UInt", flags, input, off + 4)
+        DllCall("user32\SendInput", "UInt", 1, "Ptr", input, "Int", sz)
+    }
+
+    Static _RawMouseClick() {
+        off := (A_PtrSize == 8) ? 8 : 4
+        sz := (A_PtrSize == 8) ? 40 : 28
+        inputDown := Buffer(sz, 0)
+        NumPut("UInt", 0, inputDown, 0)
+        NumPut("UInt", 0x0002, inputDown, off + 12)
+        DllCall("user32\SendInput", "UInt", 1, "Ptr", inputDown, "Int", sz)
+        Sleep(10)
+        inputUp := Buffer(sz, 0)
+        NumPut("UInt", 0, inputUp, 0)
+        NumPut("UInt", 0x0004, inputUp, off + 12)
+        DllCall("user32\SendInput", "UInt", 1, "Ptr", inputUp, "Int", sz)
     }
 }

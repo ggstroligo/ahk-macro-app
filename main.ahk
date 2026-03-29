@@ -2,6 +2,19 @@
 #Include motor_spammer.ahk
 #SingleInstance Force
 
+; ── Elevação para Administrador ──
+; GameGuard roda em nível kernel. Sem admin, UIPI bloqueia todos os inputs virtuais.
+if !A_IsAdmin {
+    try Run('*RunAs "' A_AhkPath '" /restart "' A_ScriptFullPath '"')
+    ExitApp()
+}
+
+; ── Verificação de Versão ──
+if (VerCompare(A_AhkVersion, "2.0") < 0) {
+    MsgBox("Erro: Este script exige AutoHotkey v2.0 ou superior.`nVersão detectada: " A_AhkVersion, "Erro de Versão", "Iconx")
+    ExitApp()
+}
+
 /**
  * ============================================================================
  * MACRO TOOL PRO v1.4 - Frontend (main.ahk)
@@ -92,6 +105,19 @@ DelayUpDn := MainGui.Add("UpDown", "Range1-5000", 50)
 MainGui.Add("Text", "x+10 yp+3", "ms (Intervalo constante da skill)")
 
 ; ==============================
+; MÉTODO DE ENVIO
+; ==============================
+MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+MainGui.Add("Text", "xm y+15", "📡  MÉTODO DE ENVIO")
+MainGui.SetFont("s9 w400 c" CLR_TEXT)
+global MethodDDL := MainGui.Add("DropDownList", "xm y+5 w220 Background" CLR_BG2 " c" CLR_TEXT, ["Driver Interception (AHI)", "Scan Code (Hardware)", "Padrão (SendInput)", "SendPlay (Journal)", "PostMessage (BG)"])
+MethodDDL.Value := 1
+MainGui.SetFont("s8 w400 c" CLR_DIM)
+MainGui.Add("Text", "xm y+3 w450", "* Scan Code é o mais provável de funcionar com anti-cheats.")
+
+MainGui.Add("Text", "xm y+5 w450 h1 Background" CLR_DIM " 0x10")
+
+; ==============================
 ; TECLAS DE ATIVAÇÃO
 ; ==============================
 MainGui.SetFont("s11 Bold c" CLR_ACCENT)
@@ -133,21 +159,25 @@ RefreshWindowList()
 ; ============================================================================
 
 HandleCheckClick(Ctrl, *) {
-    ; AHK já ciclou o valor nativamente (0→1→-1→0)
-    ; Remapeamos para o ciclo desejado: OFF(0) → Keys(-1) → Keys+Mouse(1)
-    native := Ctrl.Value
-    if (native == 1)        ; AHK mudou de 0→1, queremos -1 (Keys Only)
+    ; AHK já ciclou o valor nativamente (0→1→-1→0) ANTES deste evento disparar.
+    ; Remapeamos para nosso ciclo: OFF(0) → Keys Only(-1) → Keys+Mouse(1) → OFF(0)
+    val := Ctrl.Value
+    if (val == 1)           ; AHK pôs 1 (vindo de 0). Queremos: -1 (Keys Only)
         Ctrl.Value := -1
-    else if (native == 0)   ; AHK mudou de -1→0, queremos 1 (Keys+Mouse)
+    else if (val == -1)     ; AHK pôs -1 (vindo de 1). Queremos: 0 (OFF)
+        Ctrl.Value := 0
+    else if (val == 0)      ; AHK pôs 0 (vindo de -1). Queremos: 1 (Keys+Mouse)
         Ctrl.Value := 1
-    ; native == -1: AHK mudou de 1→-1, queremos 0 (OFF) — já está certo!
     SpammerMotor.ReloadKey(Ctrl)
 }
 
 ToggleMotor(*) {
     global ArrSelectedHwnds
     if (!SpammerMotor.IsActive) {
-        ; Passa pro Spammer a lista de janelas alvo (se Vazia, Spammer roda global mode)
+        ; Configura método de envio selecionado
+        methods := Map(1, "AHI", 2, "ScanCode", 3, "Standard", 4, "SendPlay", 5, "PostMessage")
+        SpammerMotor.SetSendMethod(methods[MethodDDL.Value])
+        ; Passa lista de janelas alvo
         SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
         SpammerMotor.StartEngine(DelayEdit.Value)
         BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
