@@ -210,11 +210,11 @@ UpdateBtnStates(*) {
     
     ; Habilita/Desabilita botão Adicionar
     valA := LB_Available.Value
-    BtnAdd.Enabled := (Type(valA) == "Array" ? valA.Length > 0 : valA > 0)
+    BtnAdd.Enabled := (valA is Array) ? (valA.Length > 0) : (IsNumber(valA) && valA > 0)
     
     ; Habilita/Desabilita botão Remover
     valS := LB_Selected.Value
-    BtnRemove.Enabled := (Type(valS) == "Array" ? valS.Length > 0 : valS > 0)
+    BtnRemove.Enabled := (valS is Array) ? (valS.Length > 0) : (IsNumber(valS) && valS > 0)
 }
 
 AddSelected(*) {
