@@ -11,14 +11,7 @@
  */
 
 ; ── Mapas de Scan Codes e Virtual Keys ──
-global ScanCodeMap := Map(
-    "1", 0x02, "2", 0x03, "3", 0x04, "4", 0x05, "5", 0x06,
-    "F1", 0x3B, "F2", 0x3C, "F3", 0x3D, "F4", 0x3E, "F5", 0x3F
-)
-global VKeyMap := Map(
-    "1", 0x31, "2", 0x32, "3", 0x33, "4", 0x34, "5", 0x35,
-    "F1", 0x70, "F2", 0x71, "F3", 0x72, "F4", 0x73, "F5", 0x74
-)
+; ── Mapas desativados em prol da tradução nativa dinâmica (GetKeySC/GetKeyVK) ──
 
 Class SpammerMotor {
     Static IsActive := false
@@ -159,10 +152,12 @@ Class SpammerMotor {
     ; MÉTODO 5: AUTOHOTINTERCEPTION (Driver Ring 0) -- THE ULTIMATE BYPASS
     ; =================================================================
     Static _DoAHI(keyName, doClick) {
-        if (!ScanCodeMap.Has(keyName) || !IsObject(this.AHI_Context))
+        if (!IsObject(this.AHI_Context))
             return
             
-        sc := ScanCodeMap[keyName]
+        sc := GetKeySC(keyName)
+        if (!sc)
+            return
         
         ; Enviar Key Down e Up via driver Kernel
         Try this.AHI_Context.SendKeyEvent(this._KeybId, sc, 1)
@@ -183,9 +178,9 @@ Class SpammerMotor {
     ; =================================================================
 
     Static _DoScanCode(keyName, doClick) {
-        if (!ScanCodeMap.Has(keyName))
+        sc := GetKeySC(keyName)
+        if (!sc)
             return
-        sc := ScanCodeMap[keyName]
         this._RawKeyboard(sc, 0x0008)
         Sleep(10)
         this._RawKeyboard(sc, 0x000A)
@@ -206,10 +201,10 @@ Class SpammerMotor {
     }
 
     Static _DoPostMessage(keyName, doClick) {
-        if (!VKeyMap.Has(keyName))
+        vk := GetKeyVK(keyName)
+        if (!vk)
             return
-        vk := VKeyMap[keyName]
-        sc := ScanCodeMap.Has(keyName) ? ScanCodeMap[keyName] : 0
+        sc := GetKeySC(keyName)
         target := "A"
         if (this.TargetHwnds.Length > 0) {
             for hwnd in this.TargetHwnds {
