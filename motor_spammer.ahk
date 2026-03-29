@@ -67,7 +67,7 @@ Class SpammerMotor {
             return
         }
         
-        KeyName := Ctrl.Text
+        KeyName := Trim(Ctrl.Text)
         State := Ctrl.Value ; 0: Off, 1: Check+Mouse, -1: Keys Only
         
         If (State == 0) {

@@ -63,11 +63,13 @@ global LB_Available := MainGui.Add("ListBox", "xm y+5 w200 h110 Multi Background
 LB_Available.OnEvent("Change", UpdateBtnStates)
 
 ; Botões no Meio
-global BtnAdd    := MainGui.Add("Button", "x+10 yp+15 w30 h25 +Disabled", "->")
+global BtnFocus   := MainGui.Add("Button", "x+10 yp+5 w30 h25 +Disabled", "👁")
+BtnFocus.OnEvent("Click", FocusSelected)
+global BtnAdd     := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "->")
 BtnAdd.OnEvent("Click", AddSelected)
-global BtnRefresh := MainGui.Add("Button", "xp y+5 w30 h25", "🔄")
+global BtnRefresh := MainGui.Add("Button", "xp y+2 w30 h25", "🔄")
 BtnRefresh.OnEvent("Click", RefreshWindowList)
-global BtnRemove := MainGui.Add("Button", "xp y+5 w30 h25 +Disabled", "<-")
+global BtnRemove  := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "<-")
 BtnRemove.OnEvent("Click", RemoveSelected)
 
 ; Direita (Alvos)
@@ -131,13 +133,14 @@ RefreshWindowList()
 ; ============================================================================
 
 HandleCheckClick(Ctrl, *) {
-    val := Ctrl.Value
-    if (val == 1)
+    ; AHK já ciclou o valor nativamente (0→1→-1→0)
+    ; Remapeamos para o ciclo desejado: OFF(0) → Keys(-1) → Keys+Mouse(1)
+    native := Ctrl.Value
+    if (native == 1)        ; AHK mudou de 0→1, queremos -1 (Keys Only)
         Ctrl.Value := -1
-    else if (val == -1)
-        Ctrl.Value := 0
-    else if (val == 0)
+    else if (native == 0)   ; AHK mudou de -1→0, queremos 1 (Keys+Mouse)
         Ctrl.Value := 1
+    ; native == -1: AHK mudou de 1→-1, queremos 0 (OFF) — já está certo!
     SpammerMotor.ReloadKey(Ctrl)
 }
 
@@ -206,15 +209,21 @@ UpdateListsUI() {
 }
 
 UpdateBtnStates(*) {
-    global LB_Available, LB_Selected, BtnAdd, BtnRemove
+    global LB_Available, LB_Selected, BtnFocus, BtnAdd, BtnRemove
     
-    ; Habilita/Desabilita botão Adicionar
     valA := LB_Available.Value
-    BtnAdd.Enabled := (valA is Array) ? (valA.Length > 0) : (IsNumber(valA) && valA > 0)
-    
-    ; Habilita/Desabilita botão Remover
     valS := LB_Selected.Value
-    BtnRemove.Enabled := (valS is Array) ? (valS.Length > 0) : (IsNumber(valS) && valS > 0)
+    
+    ; Verifica seleções em ambas as listas
+    hasSelA := (valA is Array) ? (valA.Length > 0) : (IsNumber(valA) && valA > 0)
+    hasSelS := (valS is Array) ? (valS.Length > 0) : (IsNumber(valS) && valS > 0)
+    
+    ; Habilita Focus se houver algo selecionado em qualquer lista
+    BtnFocus.Enabled := hasSelA || hasSelS
+    
+    ; Mantém lógica original para Adicionar/Remover
+    BtnAdd.Enabled := hasSelA
+    BtnRemove.Enabled := hasSelS
 }
 
 AddSelected(*) {
@@ -245,6 +254,30 @@ RemoveSelected(*) {
         }
     }
     RefreshWindowList()
+}
+
+FocusSelected(*) {
+    global LB_Available, LB_Selected, ArrAvailableHwnds, ArrSelectedHwnds
+    
+    hwnd := 0
+    
+    ; Tenta capturar HWND da lista da Esquerda primeiro
+    valA := LB_Available.Value
+    indicesA := (valA is Array) ? valA : (valA > 0 ? [valA] : [])
+    if (indicesA.Length > 0) {
+        hwnd := ArrAvailableHwnds[indicesA[1]]
+    } 
+    ; Se não houver nada na esquerda, tenta na Direita
+    else {
+        valS := LB_Selected.Value
+        indicesS := (valS is Array) ? valS : (valS > 0 ? [valS] : [])
+        if (indicesS.Length > 0)
+            hwnd := ArrSelectedHwnds[indicesS[1]]
+    }
+
+    if (hwnd && WinExist(hwnd)) {
+        WinActivate(hwnd)
+    }
 }
 
 SetDarkWindowFrame(hwnd, boolEnable) {
