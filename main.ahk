@@ -23,7 +23,7 @@ if !A_IsAdmin
  */
 
 A_IconTip := "Macro Tool Pro - Rodando"
-TraySetIcon("shell32.dll", 45)
+; Ícone inicial será definido no BuildMainGui
 
 ; DEFINIÇÃO DINÂMICA DE TECLAS (Carregamento do INI)
 global KeysArray := []
@@ -129,10 +129,19 @@ BuildMainGui()
     
     SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5]
 
+    ; Botão Master na Sidebar (Cores Dinâmicas)
+    MainGui.SetFont("s11 Bold")
+    global BtnMaster := MainGui.Add("Text", "x10 y540 w150 h45 +Center +0x200 Background701a1a cRed", "● MACRO OFF")
+    BtnMaster.OnEvent("Click", ToggleMotor)
+
     ; Botão Sair na base da Sidebar
     MainGui.SetFont("s10 Bold")
     btn_exit := MainGui.Add("Button", "x10 y595 w150 h40", "❌ Sair")
     btn_exit.OnEvent("Click", (*) => ExitApp())
+    
+    ; Ícone Inicial (App Padrão/Inativo) - Bandeja e Barra de Tarefas
+    TraySetIcon("shell32.dll", 45)
+    SetWindowIcon(MainGui.Hwnd, "shell32.dll", 45)
 
     ; --- CONTEÚDO ---
     TabCtrl := MainGui.Add("Tab3", "x170 y-35 w630 h680 -Wrap +Theme", ["S", "B", "G", "W", "C"])
@@ -181,8 +190,6 @@ BuildMainGui()
         cb.OnEvent("Click", HandleCheckClick)
         ChkBoxes[KeyName] := cb
     }
-    BtnStatus := MainGui.Add("Button", "x200 y560 w570 h60", "▶  LIGAR MACRO (OFF)")
-    BtnStatus.OnEvent("Click", ToggleMotor)
 
     ; ABA 2: BUFFS
     TabCtrl.UseTab(2)
@@ -305,6 +312,20 @@ SetDarkWindowFrame(hwnd, boolEnable)
     }
 }
 
+SetWindowIcon(hwnd, iconPath, iconIndex)
+{
+    try
+    {
+        hIcon := LoadPicture(iconPath, "Icon" iconIndex, &type)
+        SendMessage(0x80, 0, hIcon, hwnd) ; WM_SETICON (Small)
+        SendMessage(0x80, 1, hIcon, hwnd) ; WM_SETICON (Big)
+    }
+    catch
+    {
+        ; Falha silenciosa se o ícone não puder ser carregado
+    }
+}
+
 ; --- HANDLERS ---
 
 HandleCheckClick(Ctrl, *)
@@ -339,7 +360,7 @@ HandleCheckClick(Ctrl, *)
 
 ToggleMotor(*)
 {
-    global ArrSelectedHwnds, BtnStatus, MethodDDL, DelayEdit
+    global ArrSelectedHwnds, BtnMaster, MethodDDL, DelayEdit
     if (!SpammerMotor.IsActive)
     {
         SoundPlay "sfx/online.mp3"
@@ -350,13 +371,23 @@ ToggleMotor(*)
         }
         SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
         SpammerMotor.StartEngine(DelayEdit.Value)
-        BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
+        
+        ; Feedback Visual
+        BtnMaster.Opt("Background1a701a cWhite")
+        BtnMaster.Text := "● MACRO ON"
+        TraySetIcon("imageres.dll", 233)
+        SetWindowIcon(MainGui.Hwnd, "imageres.dll", 233)
     }
     else
     {
         SoundPlay "sfx/offline.mp3"
         SpammerMotor.StopEngine()
-        BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
+        
+        ; Feedback Visual
+        BtnMaster.Opt("Background701a1a cRed")
+        BtnMaster.Text := "● MACRO OFF"
+        TraySetIcon("shell32.dll", 45)
+        SetWindowIcon(MainGui.Hwnd, "shell32.dll", 45)
     }
 }
 
