@@ -25,9 +25,33 @@ if !A_IsAdmin
 A_IconTip := "Macro Tool Pro - Rodando"
 TraySetIcon("shell32.dll", 45)
 
-; DEFINIÇÃO DINÂMICA DE TECLAS
-global KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
+; DEFINIÇÃO DINÂMICA DE TECLAS (Carregamento do INI)
+global KeysArray := []
+try
+{
+    savedKeys := IniRead("config.ini", "Settings", "Keys", "1,2,3,4,5,F1,F2,F3,F4,F5")
+    for _, k in StrSplit(savedKeys, ",")
+    {
+        if (Trim(k) != "")
+        {
+            KeysArray.Push(Trim(k))
+        }
+    }
+}
+catch
+{
+    KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
+}
+
 global SavedGlobalHK := "F12"
+try 
+{
+    SavedGlobalHK := IniRead("config.ini", "Settings", "GlobalHK", "F12")
+}
+catch
+{
+    ; Default F12
+}
 global CurrentBoundGlobal := ""
 
 ; ESTADO GLOBAL UI
@@ -140,7 +164,20 @@ BuildMainGui()
         col := Mod(Index - 1, 3)
         posX := 200 + (col * 190)
         posY := 180 + (Floor((Index - 1) / 3) * 35)
+        
+        ; Carrega o estado salvo (Default 0 = Off)
+        savedVal := 0
+        try 
+        {
+            savedVal := IniRead("config.ini", "States", KeyName, 0)
+        }
+        catch
+        {
+            savedVal := 0
+        }
+
         cb := MainGui.Add("Checkbox", "x" posX " y" posY " w160 h30 Check3", " " KeyName)
+        cb.Value := savedVal
         cb.OnEvent("Click", HandleCheckClick)
         ChkBoxes[KeyName] := cb
     }
@@ -285,6 +322,18 @@ HandleCheckClick(Ctrl, *)
     {
         Ctrl.Value := 1
     }
+    
+    ; Salva o novo estado
+    keyName := Trim(Ctrl.Text)
+    try
+    {
+        IniWrite(Ctrl.Value, "config.ini", "States", keyName)
+    }
+    catch
+    {
+        ; Ignora
+    }
+
     SpammerMotor.ReloadKey(Ctrl)
 }
 
@@ -315,6 +364,14 @@ UpdateHotkeysGui(*)
 {
     global HK_Global, SavedGlobalHK
     SavedGlobalHK := HK_Global.Value
+    try
+    {
+        IniWrite(SavedGlobalHK, "config.ini", "Settings", "GlobalHK")
+    }
+    catch
+    {
+        ; Ignora
+    }
     ApplyHotkeys()
 }
 
