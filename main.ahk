@@ -121,13 +121,16 @@ BuildMainGui()
     btn_3 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚔️  Gear Switch")
     btn_3.OnEvent("Click", (*) => SwitchTab(3))
     
-    btn_4 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🖥️  Janelas")
+    btn_4 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🎬  Sequências")
     btn_4.OnEvent("Click", (*) => SwitchTab(4))
-    
-    btn_5 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚙️  Config")
+
+    btn_5 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🖥️  Janelas")
     btn_5.OnEvent("Click", (*) => SwitchTab(5))
     
-    SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5]
+    btn_6 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚙️  Config")
+    btn_6.OnEvent("Click", (*) => SwitchTab(6))
+    
+    SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5, btn_6]
 
     ; Botão Master na Sidebar (Cores Dinâmicas)
     MainGui.SetFont("s11 Bold")
@@ -144,7 +147,7 @@ BuildMainGui()
     SetWindowIcon(MainGui.Hwnd, "shell32.dll", 45)
 
     ; --- CONTEÚDO ---
-    TabCtrl := MainGui.Add("Tab3", "x170 y-35 w630 h680 -Wrap +Theme", ["S", "B", "G", "W", "C"])
+    TabCtrl := MainGui.Add("Tab3", "x170 y-35 w630 h680 -Wrap +Theme", ["S", "B", "G", "Q", "W", "C"])
     
     ; ABA 1: SPAMMER
     TabCtrl.UseTab(1)
@@ -208,8 +211,20 @@ BuildMainGui()
     LV_Gear.ModifyCol(1, 120), LV_Gear.ModifyCol(2, 80), LV_Gear.ModifyCol(3, 150), LV_Gear.ModifyCol(4, 150)
     MainGui.Add("Button", "x200 y+10 w120 h35", "➕ Add Gear").OnEvent("Click", AddGearDialog)
 
-    ; ABA 4: JANELAS
+    ; ABA 4: SEQUÊNCIAS (NOVA)
     TabCtrl.UseTab(4)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "🎬 SEQUÊNCIAS COORDENADAS")
+    global LV_Sequences := MainGui.Add("ListView", "x200 y+20 w570 h300 Background" CLR_CARD " c" CLR_TEXT " Checked", ["Nome", "Intervalo (s)", "Script (W:Janela, K:Tecla, S:Seg)"])
+    LV_Sequences.ModifyCol(1, 120), LV_Sequences.ModifyCol(2, 80), LV_Sequences.ModifyCol(3, 350)
+    LV_Sequences.OnEvent("ItemCheck", HandleSequenceCheck)
+
+    MainGui.Add("Button", "x200 y+10 w140 h35", "➕ Add Sequência").OnEvent("Click", AddSequenceDialog)
+    MainGui.Add("Button", "x+10 yp w120 h35", "⚡ Executar Teste").OnEvent("Click", ManualTestSequence)
+    MainGui.Add("Button", "x+10 yp w120 h35", "❌ Remover").OnEvent("Click", RemoveSequence)
+
+    ; ABA 5: JANELAS
+    TabCtrl.UseTab(5)
     MainGui.SetFont("s16 Bold c" CLR_ACCENT)
     MainGui.Add("Text", "x200 y40", "🖥️ GERENCIADOR DE JANELAS")
     LB_Available := MainGui.Add("ListBox", "x200 y80 w220 h350 +Multi Background" CLR_CARD " c" CLR_TEXT)
@@ -231,8 +246,8 @@ BuildMainGui()
     ; Inicializa botões desabilitados
     UpdateWinButtons()
 
-    ; ABA 5: SETTINGS
-    TabCtrl.UseTab(5)
+    ; ABA 6: SETTINGS
+    TabCtrl.UseTab(6)
     MainGui.SetFont("s16 Bold c" CLR_ACCENT)
     MainGui.Add("Text", "x200 y40", "⚙️ CONFIGURAÇÕES")
     MainGui.SetFont("s11 Bold c" CLR_TEXT)
@@ -243,6 +258,7 @@ BuildMainGui()
     MainGui.Show("w800 h650")
     SwitchTab(1)
     
+    LoadSequences()
     SpammerMotor.Init(ChkBoxes)
     ApplyHotkeys()
     RefreshWindowList()
@@ -457,7 +473,7 @@ RefreshWindowList(*)
         {
             if (!MapSelected.Has(hwnd))
             {
-                MapAvailable[hwnd] := "[" pName "] " title " (" hwnd ")"
+                MapAvailable[hwnd] := {title: title, pName: pName, display: "[" pName "] " title " (" hwnd ")"}
             }
         }
     }
@@ -469,17 +485,17 @@ UpdateListsUI()
     global LB_Available, LB_Selected, MapAvailable, MapSelected, ArrAvailableHwnds, ArrSelectedHwnds
     ArrAvailableHwnds := []
     itemsA := []
-    For hwnd, entry in MapAvailable
+    For hwnd, data in MapAvailable
     {
         ArrAvailableHwnds.Push(hwnd)
-        itemsA.Push(entry)
+        itemsA.Push(data.display)
     }
     ArrSelectedHwnds := []
     itemsS := []
-    For hwnd, entry in MapSelected
+    For hwnd, data in MapSelected
     {
         ArrSelectedHwnds.Push(hwnd)
-        itemsS.Push(entry)
+        itemsS.Push(data.display)
     }
     try
     {
@@ -502,23 +518,45 @@ UpdateListsUI()
 
 AddSelected(*)
 {
-    global LB_Available, MapAvailable, MapSelected, ArrAvailableHwnds
+    global LB_Available, MapAvailable, MapSelected, ArrAvailableHwnds, MainGui
     val := LB_Available.Value
+    hwndsToAdd := []
+    
     if (IsObject(val))
     {
         for idx in val
         {
-            hwnd := ArrAvailableHwnds[idx]
-            MapSelected[hwnd] := MapAvailable[hwnd]
+            hwndsToAdd.Push(ArrAvailableHwnds[idx])
         }
-        RefreshWindowList()
     }
     else if (IsNumber(val) && val > 0)
     {
-        hwnd := ArrAvailableHwnds[val]
-        MapSelected[hwnd] := MapAvailable[hwnd]
-        RefreshWindowList()
+        hwndsToAdd.Push(ArrAvailableHwnds[val])
     }
+
+    if (hwndsToAdd.Length == 0)
+    {
+        return
+    }
+
+    for hwnd in hwndsToAdd
+    {
+        data := MapAvailable[hwnd]
+        res := InputBox("Dê um apelido para esta janela (ex: AB, Musa, Tank):", "Apelidar Janela", "w300 h130", data.pName).Value
+        if (res == "")
+        {
+            res := data.pName
+        }
+        
+        nickname := StrUpper(Trim(res))
+        data.nickname := nickname
+        data.display := "[" nickname "] " data.title " (" hwnd ")"
+        MapSelected[hwnd] := data
+        
+        ; Notifica o motor sobre o apelido
+        SpammerMotor.UpdateNickname(nickname, hwnd)
+    }
+    RefreshWindowList()
 }
 
 RemoveSelected(*) {
@@ -599,6 +637,105 @@ AddGearDialog(*)
     ibR := InputBox("Teclas ao soltar (Separe por vírgula):", "Release").Value
     LV_Gear.Add("", ibName, ibTrig, ibP, ibR)
     SpammerMotor.RegisterGearMacro(ibName, ibTrig, StrSplit(ibP, ","), StrSplit(ibR, ","))
+}
+
+AddSequenceDialog(*)
+{
+    ibName := InputBox("Nome da Sequência (ex: Combo Buff):", "Nova Sequência").Value
+    if (ibName == "")
+        return
+        
+    ibTime := InputBox("Intervalo de repetição (segundos):", "Timer").Value
+    if (!IsNumber(ibTime))
+        return
+        
+    prompt := "Comandos separados por vírgula:`n"
+            . "W:NOME -> Muda para janela`n"
+            . "K:TECLA -> Pressiona tecla`n"
+            . "S:SEG -> Aguarda X seg`n`n"
+            . "Ex: W:AB, K:F1, S:3, K:F2, W:Musa, K:F5"
+            
+    ibScript := InputBox(prompt, "Script da Sequência", "w400 h250").Value
+    if (ibScript == "")
+        return
+        
+    LV_Sequences.Add("Check", ibName, ibTime, ibScript)
+    SpammerMotor.RegisterSequence(ibName, ibScript, Integer(ibTime) * 1000, true)
+    
+    ; Salva no INI: Formato Nome = Intervalo|Script|Active
+    try {
+        IniWrite(ibTime "|" ibScript "|1", "config.ini", "Sequences", ibName)
+    }
+}
+
+ManualTestSequence(*) {
+    global LV_Sequences
+    row := LV_Sequences.GetNext()
+    if (row == 0) {
+        MsgBox("Selecione uma sequência na lista para testar.")
+        return
+    }
+    script := LV_Sequences.GetText(row, 3)
+    SpammerMotor.ExecuteRawScript(script)
+}
+
+HandleSequenceCheck(LV, Item, Checked) {
+    name := LV.GetText(Item, 1)
+    script := LV.GetText(Item, 3)
+    interval := LV.GetText(Item, 2)
+    
+    SpammerMotor.ToggleSequence(name, Checked)
+    
+    ; Atualiza no INI
+    try {
+        IniWrite(interval "|" script "|" Checked, "config.ini", "Sequences", name)
+    }
+}
+
+RemoveSequence(*) {
+    global LV_Sequences
+    row := LV_Sequences.GetNext()
+    if (row == 0)
+        return
+        
+    name := LV_Sequences.GetText(row, 1)
+    LV_Sequences.Delete(row)
+    
+    try {
+        IniDelete("config.ini", "Sequences", name)
+    }
+}
+
+LoadSequences() {
+    global LV_Sequences
+    try {
+        data := IniRead("config.ini", "Sequences")
+        if (data == "")
+            return
+            
+        for line in StrSplit(data, "`n") {
+            parts := StrSplit(line, "=", , 2)
+            if (parts.Length < 2)
+                continue
+                
+            name := parts[1]
+            val := parts[2]
+            
+            subParts := StrSplit(val, "|", , 3)
+            if (subParts.Length < 2)
+                continue
+                
+            interval := subParts[1]
+            script := subParts[2]
+            active := (subParts.Length >= 3) ? Integer(subParts[3]) : 1
+            
+            row := LV_Sequences.Add(active ? "Check" : "-Check", name, interval, script)
+            SpammerMotor.RegisterSequence(name, script, Integer(interval) * 1000, active)
+        }
+    }
+    catch {
+        ; Silencioso
+    }
 }
 
 UpdateWinButtons(*)

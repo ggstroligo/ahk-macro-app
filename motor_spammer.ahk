@@ -16,6 +16,8 @@ Class SpammerMotor
     Static Timers := Map()
     Static BuffTimers := Map()
     Static GearMacros := Map()
+    Static Sequences := Map()
+    Static Nicknames := Map()
     Static SendMethod := "AHI"
     
     Static AHI_Context := ""
@@ -66,6 +68,11 @@ Class SpammerMotor
         this.SendMethod := method
     }
 
+    Static UpdateNickname(name, hwnd)
+    {
+        this.Nicknames[name] := hwnd
+    }
+
     ; --- CONTROLE DO MOTOR ---
     Static StartEngine(delayMs)
     {
@@ -81,6 +88,7 @@ Class SpammerMotor
         }
         
         this._StartAllBuffs()
+        this._StartAllSequences()
         this._ToggleGearHotkeys(true)
     }
 
@@ -94,6 +102,7 @@ Class SpammerMotor
         this.Timers.Clear()
         
         this._StopAllBuffs()
+        this._StopAllSequences()
         this._ToggleGearHotkeys(false)
     }
 
@@ -204,6 +213,129 @@ Class SpammerMotor
         {
             this._ExecuteAction(key, false)
             Sleep(20)
+        }
+    }
+
+    ; --- GESTÃO DE SEQUÊNCIAS ---
+    Static RegisterSequence(name, script, interval, active := true)
+    {
+        this.Sequences[name] := {script: script, interval: interval, active: active}
+        if (this.IsActive && active)
+        {
+            this._StartSequence(name)
+        }
+    }
+
+    Static ToggleSequence(name, state)
+    {
+        if (this.Sequences.Has(name))
+        {
+            this.Sequences[name].active := state
+            if (this.IsActive)
+            {
+                if (state)
+                    this._StartSequence(name)
+                else
+                    this._StopSequence(name)
+            }
+        }
+    }
+
+    Static _StopSequence(name)
+    {
+        if (this.Sequences.Has(name) && this.Sequences[name].HasProp("timerFn"))
+        {
+            SetTimer(this.Sequences[name].timerFn, 0)
+        }
+    }
+
+    Static _StartSequence(name)
+    {
+        data := this.Sequences[name]
+        timerFn := ObjBindMethod(this, "ExecuteSequence", name)
+        data.timerFn := timerFn
+        SetTimer(timerFn, data.interval)
+    }
+
+    Static _StartAllSequences()
+    {
+        For name, data in this.Sequences
+        {
+            if (data.active)
+                this._StartSequence(name)
+        }
+    }
+
+    Static _StopAllSequences()
+    {
+        For name, data in this.Sequences
+        {
+            this._StopSequence(name)
+        }
+    }
+
+    Static ExecuteRawScript(script)
+    {
+        ; Cria uma execução única sem timer
+        fakeName := "temp_" A_TickCount
+        this.Sequences[fakeName] := {script: script, active: true}
+        this.ExecuteSequence(fakeName)
+        this.Sequences.Delete(fakeName)
+    }
+
+    Static ExecuteSequence(name, *)
+    {
+        if (!this.IsActive && !InStr(name, "temp_")) ; Permite teste manual mesmo com motor OFF
+            return
+            
+        if (!this.Sequences.Has(name))
+            return
+            
+        data := this.Sequences[name]
+        if (!data.active && !InStr(name, "temp_"))
+            return
+            
+        commands := StrSplit(data.script, ",")
+        
+        for cmd in commands
+        {
+            cmd := Trim(cmd)
+            parts := StrSplit(cmd, ":")
+            if (parts.Length < 2)
+                continue
+                
+            type := StrUpper(parts[1])
+            val := parts[2]
+            
+            if (type == "W") ; Window
+            {
+                if (this.Nicknames.Has(val))
+                {
+                    targetHwnd := this.Nicknames[val]
+                    if (WinExist(targetHwnd))
+                    {
+                        ToolTip("Ativando Janela: " val " (" targetHwnd ")")
+                        WinActivate(targetHwnd)
+                        Sleep(500) ; Delay para o Windows processar o foco
+                        ToolTip()
+                    }
+                }
+            }
+            else if (type == "K") ; Key
+            {
+                ToolTip("Enviando Tecla: " val)
+                this._ExecuteAction(val, false)
+                Sleep(200)
+                ToolTip()
+            }
+            else if (type == "S") ; Sleep
+            {
+                if (IsNumber(val)) {
+                    ToolTip("Aguardando: " val " seg")
+                    Sleep(Integer(val) * 1000)
+                    ToolTip()
+                }
+            }
         }
     }
 
