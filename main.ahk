@@ -3,495 +3,528 @@
 #SingleInstance Force
 
 ; ── Elevação para Administrador ──
-; GameGuard roda em nível kernel. Sem admin, UIPI bloqueia todos os inputs virtuais.
-if !A_IsAdmin {
-    try Run('*RunAs "' A_AhkPath '" /restart "' A_ScriptFullPath '"')
-    ExitApp()
-}
-
-; ── Verificação de Versão ──
-if (VerCompare(A_AhkVersion, "2.0") < 0) {
-    MsgBox("Erro: Este script exige AutoHotkey v2.0 ou superior.`nVersão detectada: " A_AhkVersion, "Erro de Versão", "Iconx")
-    ExitApp()
+if !A_IsAdmin
+{
+    try
+    {
+        Run('*RunAs "' A_AhkPath '" /restart "' A_ScriptFullPath '"')
+    }
+    catch
+    {
+        MsgBox("O script precisa de privilégios de administrador para funcionar.")
+        ExitApp()
+    }
 }
 
 /**
  * ============================================================================
- * MACRO TOOL PRO v1.4 - Frontend (main.ahk)
+ * MACRO TOOL PRO v2.0 - Premium Edition (Stability Update)
  * ============================================================================
- * Interface otimizada:
- * - Seletor de Janelas "Lado a Lado" (Abertas vs Alvo)
- * - Filtro Rígido para processos Ragnarok/Ragexe nativo
- * - Fallback global caso a lista de Alvo esteja vazia
  */
 
 A_IconTip := "Macro Tool Pro - Rodando"
 TraySetIcon("shell32.dll", 45)
 
 ; DEFINIÇÃO DINÂMICA DE TECLAS
-global KeysArray := []
-try {
-    savedKeys := IniRead("config.ini", "Settings", "Keys", "1, 2, 3, 4, 5, F1, F2, F3, F4, F5")
-    for _, k in StrSplit(savedKeys, ",")
-        if (Trim(k) != "")
-            KeysArray.Push(Trim(k))
-} catch {
-    ; Falha se config não existir, assumiremos os defaults abaixo
-}
-
-if (KeysArray.Length == 0)
-    KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
-
-global SavedGlobalHK := ""
+global KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
+global SavedGlobalHK := "F12"
 global CurrentBoundGlobal := ""
 
-try {
-    SavedGlobalHK := IniRead("config.ini", "Settings", "GlobalHK", "F12")
-} catch {
-    SavedGlobalHK := "F12"
-}
-
-global ChkBoxes := Map()
-
-; MAPAS GLOBAIS DE JANELAS
+; ESTADO GLOBAL UI
+global MainGui := ""
+global TabCtrl := ""
 global MapAvailable := Map()
 global MapSelected := Map()
 global ArrAvailableHwnds := []
 global ArrSelectedHwnds := []
-
-; REFERÊNCIAS GLOBAIS UI
-global MainGui := ""
-global LB_Available := "", LB_Selected := ""
-global BtnFocus := "", BtnAdd := "", BtnRefresh := "", BtnRemove := ""
-global DelayEdit := "", DelayUpDn := "", MethodDDL := "", BtnStatus := ""
-
-global IsWinMgrExpanded := false
-global HK_Global := ""
+global ChkBoxes := Map()
+global SidebarButtons := []
+global LV_Buffs := ""
+global LV_Gear := ""
 
 ; CORES GLOBAIS
-global CLR_BG       := "1a1a2e"
-global CLR_BG2      := "16213e"
+global CLR_BG       := "0f0f1b"
+global CLR_SIDEBAR  := "161625"
+global CLR_CARD     := "1c1c30"
 global CLR_TEXT     := "e0e0e0"
 global CLR_DIM      := "888888"
 global CLR_ACCENT   := "bb86fc"
 
+; Permitir arrastar a janela
+OnMessage(0x0201, WM_LBUTTONDOWN)
+
 BuildMainGui()
 
-BuildMainGui() {
-    global MainGui, LB_Available, LB_Selected, BtnFocus, BtnAdd, BtnRefresh, BtnRemove
-    global DelayEdit, DelayUpDn, MethodDDL, BtnStatus, ChkBoxes
-    global KeysArray, MapAvailable, MapSelected, ArrAvailableHwnds, ArrSelectedHwnds
-    global HK_Global, SavedGlobalHK
-    
-    ; Guarda estado anterior (se houver)
-    oldDelay := 50
-    oldMethod := 1
-    oldChkValues := Map()
-    if (MainGui) {
-        ; Salva estado de Delay/Método e Checkboxes
-        oldDelay := DelayEdit.Value
-        oldMethod := MethodDDL.Value
-        for key, cb in ChkBoxes
-            oldChkValues[key] := cb.Value
-        MainGui.Destroy()
-    }
-    
-    MainGui := Gui("+LastFound +MinSize500x620", "Macro Tool Pro v1.4")
+BuildMainGui()
+{
+    global MainGui, TabCtrl, ChkBoxes, KeysArray, SavedGlobalHK, SidebarButtons
+    global LB_Available, LB_Selected, BtnFocus, BtnAdd, BtnRefresh, BtnRemove
+    global DelayEdit, MethodDDL, BtnStatus, HK_Global, LV_Buffs, LV_Gear
+
+    MainGui := Gui("+LastFound -Caption +Border", "Macro Tool Pro v2.0")
     MainGui.BackColor := CLR_BG
-    MainGui.MarginX := 25
-    MainGui.MarginY := 15
     MainGui.SetFont("s10 c" CLR_TEXT, "Segoe UI")
     SetDarkWindowFrame(MainGui.Hwnd, true)
     
-    ; ==============================
-    ; HEADER
-    ; ==============================
-    MainGui.SetFont("s20 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm w450 Center", "⚡ Macro Tool Pro")
-    MainGui.SetFont("s9 w400 c" CLR_DIM)
-    MainGui.Add("Text", "xm w450 Center", "Spammer de Inputs - Edição Ragnarok")
-    MainGui.Add("Text", "xm y+10 w450 h2 Background" CLR_ACCENT " 0x10")
+    ; Suporte a Alt+F4 e fechamento padrão
+    MainGui.OnEvent("Close", (*) => ExitApp())
     
-    ; ==================================
-    ; GERENCIADOR LADO A LADO (EXPANSÍVEL)
-    ; ==================================
-    MainGui.SetFont("s10 Bold c" CLR_TEXT)
-    btnToggleWin := MainGui.Add("Button", "xm y+15 w450 h30 Background" CLR_BG2, IsWinMgrExpanded ? "🔼  Ocultar Gerenciador de Janelas (Avançado)" : "🔽  Expandir Gerenciador de Janelas (Avançado)")
-    btnToggleWin.OnEvent("Click", (*) => ToggleWinMgr())
+    ; --- SIDEBAR ---
+    MainGui.Add("Progress", "x0 y0 w170 h650 Background" CLR_SIDEBAR " +Disabled")
     
-    if (IsWinMgrExpanded) {
-        MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-        MainGui.Add("Text", "xm y+15", "🎯  GERENCIADOR DE JANELAS DE JOGO")
-        
-        MainGui.SetFont("s9 w400 c" CLR_TEXT)
-        MainGui.Add("Text", "xm y+5 w200", "Janelas Abertas:")
-        MainGui.Add("Text", "x+50 yp w200", "Instâncias Alvo (Macro):")
-        
-        LB_Available := MainGui.Add("ListBox", "xm y+5 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
-        LB_Available.OnEvent("Change", UpdateBtnStates)
-        
-        BtnFocus   := MainGui.Add("Button", "x+10 yp+5 w30 h25 +Disabled", "👁")
-        BtnFocus.OnEvent("Click", FocusSelected)
-        BtnAdd     := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "->")
-        BtnAdd.OnEvent("Click", AddSelected)
-        BtnRefresh := MainGui.Add("Button", "xp y+2 w30 h25", "🔄")
-        BtnRefresh.OnEvent("Click", RefreshWindowList)
-        BtnRemove  := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "<-")
-        BtnRemove.OnEvent("Click", RemoveSelected)
-        
-        LB_Selected := MainGui.Add("ListBox", "x+10 yp-55 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
-        LB_Selected.OnEvent("Change", UpdateBtnStates)
-        
-        MainGui.SetFont("s8 w400 c" CLR_DIM)
-        MainGui.Add("Text", "xm y+5 w450 Center", "* Se a lista 'Instâncias Alvo' estiver vazia, o macro funcionará em TODAS as janelas.")
-    }
+    ; --- HEADER CONTROLS ---
+    MainGui.SetFont("s10 Bold")
+    btn_min := MainGui.Add("Button", "x730 y5 w30 h30", "-")
+    btn_min.OnEvent("Click", (*) => WinMinimize(MainGui.Hwnd))
     
-    MainGui.Add("Text", "xm y+10 w450 h1 Background" CLR_DIM " 0x10")
+    btn_close := MainGui.Add("Button", "x765 y5 w30 h30", "X")
+    btn_close.OnEvent("Click", (*) => ExitApp())
+
+    ; LOGO
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x15 y25 w140 BackgroundTrans", "⚡ MACRO")
+    MainGui.SetFont("s9 Bold c" CLR_DIM)
+    MainGui.Add("Text", "x15 y55 w140 BackgroundTrans", "TOOL PRO v2.0")
+
+    ; BOTÕES SIDEBAR
+    MainGui.SetFont("s11 w600 c" CLR_TEXT)
+    btn_1 := MainGui.Add("Button", "x10 y120 w150 h45 +Left", "  🏡  Spammer")
+    btn_1.OnEvent("Click", (*) => SwitchTab(1))
     
-    ; ==============================
-    ; DELAY
-    ; ==============================
-    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm y+15", "⏱  DELAY (ms)")
-    MainGui.SetFont("s9 w400 c" CLR_TEXT)
-    DelayEdit := MainGui.Add("Edit", "xm y+5 w80 h25 Center Number Background" CLR_BG2 " c" CLR_TEXT, oldDelay)
-    DelayUpDn := MainGui.Add("UpDown", "Range1-5000", oldDelay)
-    MainGui.Add("Text", "x+10 yp+3", "ms (Intervalo constante da skill)")
+    btn_2 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🧪  Buffs")
+    btn_2.OnEvent("Click", (*) => SwitchTab(2))
     
-    ; ==============================
-    ; MÉTODO DE ENVIO
-    ; ==============================
-    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm y+15", "📡  MÉTODO DE ENVIO")
-    MainGui.SetFont("s9 w400 c" CLR_TEXT)
-    MethodDDL := MainGui.Add("DropDownList", "xm y+5 w220 Background" CLR_BG2 " c" CLR_TEXT, ["Driver Interception (AHI)", "Scan Code (Hardware)", "Padrão (SendInput)", "SendPlay (Journal)", "PostMessage (BG)"])
-    MethodDDL.Value := oldMethod
-    MainGui.SetFont("s8 w400 c" CLR_DIM)
-    MainGui.Add("Text", "xm y+3 w450", "* Scan Code é o mais provável de funcionar com anti-cheats.")
+    btn_3 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚔️  Gear Switch")
+    btn_3.OnEvent("Click", (*) => SwitchTab(3))
     
-    MainGui.Add("Text", "xm y+5 w450 h1 Background" CLR_DIM " 0x10")
+    btn_4 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🖥️  Janelas")
+    btn_4.OnEvent("Click", (*) => SwitchTab(4))
     
-    ; ==============================
-    ; TECLAS DE ATIVAÇÃO
-    ; ==============================
-    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm y+15", "⌨  TECLAS DE ATIVAÇÃO")
+    btn_5 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚙️  Config")
+    btn_5.OnEvent("Click", (*) => SwitchTab(5))
     
-    BtnAddKey := MainGui.Add("Button", "x+180 yp-5 w100 h25", "➕ Nova Tecla")
-    BtnAddKey.OnEvent("Click", PromptAddKey)
+    SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5]
+
+    ; Botão Sair na base da Sidebar
+    MainGui.SetFont("s10 Bold")
+    btn_exit := MainGui.Add("Button", "x10 y595 w150 h40", "❌ Sair")
+    btn_exit.OnEvent("Click", (*) => ExitApp())
+
+    ; --- CONTEÚDO ---
+    TabCtrl := MainGui.Add("Tab3", "x170 y-35 w630 h680 -Wrap +Theme", ["S", "B", "G", "W", "C"])
     
-    MainGui.SetFont("s8 w400 c" CLR_DIM)
-    MainGui.Add("Text", "xm y+2 w450", "☐ OFF  │  ☒ Só Tecla  │  ☑ Tecla + Mouse Click")
+    ; ABA 1: SPAMMER
+    TabCtrl.UseTab(1)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "🚀 SPAMMER ULTRA-RÁPIDO")
     
-    MainGui.SetFont("s9 w400 c" CLR_TEXT)
+    MainGui.SetFont("s10 w400")
+    btn_add_k := MainGui.Add("Button", "x650 y40 w120 h35", "➕ Nova Tecla")
+    btn_add_k.OnEvent("Click", PromptAddKey)
+
+    MainGui.SetFont("s9 c" CLR_DIM)
+    MainGui.Add("Text", "x200 y+5", "Configure as teclas para repetição instantânea ao segurar.")
+    MainGui.Add("Progress", "x200 y+15 w570 h1 Background" CLR_DIM)
+
+    MainGui.SetFont("s11 Bold c" CLR_TEXT)
+    MainGui.Add("Text", "x200 y+20", "⏱ Delay (ms):")
+    DelayEdit := MainGui.Add("Edit", "x+10 yp-3 w70 h25 Center Number Background" CLR_CARD " c" CLR_TEXT, 50)
+    MainGui.Add("UpDown", "Range1-5000", 50)
+    MainGui.Add("Text", "x+30 yp+3", "📡 Método:")
+    MethodDDL := MainGui.Add("DropDownList", "x+10 yp-3 w180 Background" CLR_CARD " c" CLR_TEXT, ["AHI (Driver)", "ScanCode", "Standard", "SendPlay", "PostMsg (BG)"])
+    MethodDDL.Value := 1
+
     ChkBoxes := Map()
-    For Index, KeyName in KeysArray {
-        col := Mod(Index - 1, 2)
-        posOpts := (Index == 1) ? "xm+10 y+10" : ((col == 0) ? "xm+10 y+5" : "x+130 yp")
-        
-        cb := MainGui.Add("Checkbox", posOpts " w140 h25 Check3 c" CLR_TEXT, " " KeyName)
-        cb.Value := oldChkValues.Has(KeyName) ? oldChkValues[KeyName] : 0
+    For Index, KeyName in KeysArray
+    {
+        col := Mod(Index - 1, 3)
+        posX := 200 + (col * 190)
+        posY := 180 + (Floor((Index - 1) / 3) * 35)
+        cb := MainGui.Add("Checkbox", "x" posX " y" posY " w160 h30 Check3", " " KeyName)
         cb.OnEvent("Click", HandleCheckClick)
         ChkBoxes[KeyName] := cb
     }
-    
-    ; ==============================
-    ; ATALHOS GLOBAIS E AUTOCLICK
-    ; ==============================
-    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm y+15", "⚙  CONFIGURAÇÕES DE ATALHO")
-    
-    MainGui.Add("Text", "xm y+5 w120", "Atalho Master (Global):")
-    HK_Global := MainGui.Add("Hotkey", "x+10 yp-2 w100", SavedGlobalHK)
-    HK_Global.OnEvent("Change", UpdateHotkeysGui)
-    
-    MainGui.Add("Text", "xm y+10 w450 h1 Background" CLR_DIM " 0x10")
-
-    ; ==============================
-    ; STATUS E INÍCIO
-    ; ==============================
-    MainGui.SetFont("s14 Bold")
-    txtStatus := SpammerMotor.IsActive ? "⏸  DESLIGAR MACRO (ON)" : "▶  LIGAR MACRO (OFF)"
-    BtnStatus := MainGui.Add("Button", "xm y+20 w450 h50", txtStatus)
+    BtnStatus := MainGui.Add("Button", "x200 y560 w570 h60", "▶  LIGAR MACRO (OFF)")
     BtnStatus.OnEvent("Click", ToggleMotor)
+
+    ; ABA 2: BUFFS
+    TabCtrl.UseTab(2)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "🧪 BUFFS & TIMERS")
+    LV_Buffs := MainGui.Add("ListView", "x200 y+20 w570 h300 Background" CLR_CARD " c" CLR_TEXT " Checked", ["Nome", "Tecla", "Intervalo (s)", "Status"])
+    LV_Buffs.ModifyCol(1, 150), LV_Buffs.ModifyCol(2, 80), LV_Buffs.ModifyCol(3, 100), LV_Buffs.ModifyCol(4, 100)
+    MainGui.Add("Button", "x200 y+10 w120 h35", "➕ Add Buff").OnEvent("Click", AddBuffDialog)
+    MainGui.Add("Button", "x+10 yp w120 h35", "❌ Remover").OnEvent("Click", (*) => LV_Buffs.Delete(LV_Buffs.GetNext()))
+
+    ; ABA 3: GEAR
+    TabCtrl.UseTab(3)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "⚔️ GEAR SWITCH")
+    LV_Gear := MainGui.Add("ListView", "x200 y+20 w570 h300 Background" CLR_CARD " c" CLR_TEXT, ["Nome", "Gatilho", "Ao Pressionar", "Ao Soltar"])
+    LV_Gear.ModifyCol(1, 120), LV_Gear.ModifyCol(2, 80), LV_Gear.ModifyCol(3, 150), LV_Gear.ModifyCol(4, 150)
+    MainGui.Add("Button", "x200 y+10 w120 h35", "➕ Add Gear").OnEvent("Click", AddGearDialog)
+
+    ; ABA 4: JANELAS
+    TabCtrl.UseTab(4)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "🖥️ GERENCIADOR DE JANELAS")
+    LB_Available := MainGui.Add("ListBox", "x200 y80 w220 h350 +Multi Background" CLR_CARD " c" CLR_TEXT)
+    LB_Available.OnEvent("Change", UpdateWinButtons)
+
+    BtnFocus := MainGui.Add("Button", "x+15 y150 w40 h40", "👁")
+    BtnAdd := MainGui.Add("Button", "xp y+10 w40 h40", "➡")
+    BtnRefresh := MainGui.Add("Button", "xp y+10 w40 h40", "🔄")
+    BtnRemove := MainGui.Add("Button", "xp y+10 w40 h40", "⬅")
     
-    ; FOOTER
-    MainGui.SetFont("s8 w400 c" CLR_DIM)
-    MainGui.Add("Text", "xm y+20 w450 Center", "Macro Tool Pro v1.4 │ Anti-Cheat Safe")
-    
-    MainGui.OnEvent("Close", (*) => ExitApp())
-    MainGui.Show("w500 AutoSize")
+    LB_Selected := MainGui.Add("ListBox", "x+15 y80 w220 h350 +Multi Background" CLR_CARD " c" CLR_TEXT)
+    LB_Selected.OnEvent("Change", UpdateWinButtons)
+
+    BtnFocus.OnEvent("Click", FocusSelected)
+    BtnAdd.OnEvent("Click", AddSelected)
+    BtnRefresh.OnEvent("Click", RefreshWindowList)
+    BtnRemove.OnEvent("Click", RemoveSelected)
+
+    ; Inicializa botões desabilitados
+    UpdateWinButtons()
+
+    ; ABA 5: SETTINGS
+    TabCtrl.UseTab(5)
+    MainGui.SetFont("s16 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "x200 y40", "⚙️ CONFIGURAÇÕES")
+    MainGui.SetFont("s11 Bold c" CLR_TEXT)
+    MainGui.Add("Text", "x200 y100", "Atalho Master:")
+    HK_Global := MainGui.Add("Hotkey", "x+15 yp-5 w120 h30", SavedGlobalHK)
+    HK_Global.OnEvent("Change", UpdateHotkeysGui)
+
+    MainGui.Show("w800 h650")
+    SwitchTab(1)
     
     SpammerMotor.Init(ChkBoxes)
     ApplyHotkeys()
-    if (MapAvailable.Count == 0 && MapSelected.Count == 0)
-        RefreshWindowList()
-    else
-        UpdateListsUI()
+    RefreshWindowList()
 }
 
-PromptAddKey(*) {
+SwitchTab(Idx)
+{
+    global TabCtrl
+    TabCtrl.Choose(Idx)
+}
+
+PromptAddKey(*)
+{
     global KeysArray
-    ib := InputBox("Digite a Nova Tecla (Ex: Q, Space, F6, XButton1):", "Adicionar Tecla", "w300 h130")
-    if (ib.Result == "Cancel" || Trim(ib.Value) == "")
-        return
-        
-    nk := StrUpper(Trim(ib.Value))
-    
-    vk := GetKeyVK(nk)
-    sc := GetKeySC(nk)
-    if (!vk && !sc) {
-        MsgBox("Tecla inválida ou não reconhecida pelo AHK: " nk, "Erro", "Iconx")
+    ib := InputBox("Tecla (Ex: Q, F6, XButton1):", "Nova Tecla").Value
+    if (ib == "")
+    {
         return
     }
-    
-    for existing in KeysArray {
-        if (StrUpper(existing) == nk) {
-            MsgBox("A tecla '" nk "' já está na lista!", "Aviso", "Icon!")
+    nk := StrUpper(Trim(ib))
+    for k in KeysArray
+    {
+        if (k == nk)
+        {
             return
         }
     }
-    
     KeysArray.Push(nk)
-    strKeys := ""
-    for k in KeysArray
-        strKeys .= k ","
-    strKeys := RTrim(strKeys, ",")
-    try {
-        IniWrite(strKeys, "config.ini", "Settings", "Keys")
+    try 
+    {
+        IniWrite(StrJoin(KeysArray, ","), "config.ini", "Settings", "Keys")
     }
-    
-    if (SpammerMotor.IsActive) {
-        SpammerMotor.StopEngine()
+    catch
+    {
+        ; Ignora
     }
-    
     BuildMainGui()
 }
 
-
-; ============================================================================
-; HANDLERS
-; ============================================================================
-
-ToggleWinMgr(*) {
-    global IsWinMgrExpanded
-    IsWinMgrExpanded := !IsWinMgrExpanded
-    BuildMainGui()
+StrJoin(arr, sep)
+{
+    str := ""
+    for v in arr
+    {
+        str .= v sep
+    }
+    return RTrim(str, sep)
 }
 
-HandleCheckClick(Ctrl, *) {
-    ; AHK já ciclou o valor nativamente (0→1→-1→0) ANTES deste evento disparar.
-    ; Remapeamos para nosso ciclo: OFF(0) → Keys Only(-1) → Keys+Mouse(1) → OFF(0)
-    val := Ctrl.Value
-    if (val == 1)           ; AHK pôs 1 (vindo de 0). Queremos: -1 (Keys Only)
-        Ctrl.Value := -1
-    else if (val == -1)     ; AHK pôs -1 (vindo de 1). Queremos: 0 (OFF)
-        Ctrl.Value := 0
-    else if (val == 0)      ; AHK pôs 0 (vindo de -1). Queremos: 1 (Keys+Mouse)
-        Ctrl.Value := 1
-    SpammerMotor.ReloadKey(Ctrl)
-}
+; --- UTILS ---
 
-ToggleMotor(*) {
-    global ArrSelectedHwnds, BtnStatus, MethodDDL, DelayEdit
-    if (!SpammerMotor.IsActive) {
-        ; Play sound immediately for responsiveness
-        SoundPlay "sfx/online.mp3"
-        
-        ; Configura método de envio selecionado
-        methods := Map(1, "AHI", 2, "ScanCode", 3, "Standard", 4, "SendPlay", 5, "PostMessage")
-        SpammerMotor.SetSendMethod(methods[MethodDDL.Value])
-        ; Passa lista de janelas alvo
-        SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
-        SpammerMotor.StartEngine(DelayEdit.Value)
-        if (BtnStatus)
-            BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
-    } else {
-        SoundPlay "sfx/offline.mp3"
-        SpammerMotor.StopEngine()
-        if (BtnStatus)
-            BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
+WM_LBUTTONDOWN(wParam, lParam, msg, hwnd)
+{
+    global MainGui
+    if (hwnd == MainGui.Hwnd)
+    {
+        PostMessage(0xA1, 2,,, "ahk_id " hwnd)
     }
 }
 
-UpdateHotkeysGui(*) {
-    global HK_Global, SavedGlobalHK
-    SavedGlobalHK := HK_Global.Value
-    
-    try IniWrite(SavedGlobalHK, "config.ini", "Settings", "GlobalHK")
-    
-    ApplyHotkeys()
-}
-
-ApplyHotkeys() {
-    global SavedGlobalHK, CurrentBoundGlobal
-    
-    if (CurrentBoundGlobal != "" && CurrentBoundGlobal != SavedGlobalHK) {
-        try Hotkey(CurrentBoundGlobal, "Off")
-    }
-    if (SavedGlobalHK != "") {
-        try {
-            Hotkey("~" SavedGlobalHK, ToggleMotorHotkey, "On")
-            CurrentBoundGlobal := SavedGlobalHK
-        } catch as e {
-            try {
-                Hotkey(SavedGlobalHK, ToggleMotorHotkey, "On") ; fallback sem ~
-                CurrentBoundGlobal := SavedGlobalHK
-            } catch as e2 {
-                MsgBox("Erro ao vincular Atalho Global: " SavedGlobalHK "`n" e2.Message, "Erro", "Iconx")
-            }
-        }
-    }
-}
-
-ToggleMotorHotkey(*) {
-    static isPressing := false
-    if (isPressing)
-        return
-    isPressing := true
-    ToggleMotor()
-    ; Aguarda soltar para evitar auto-repeat
-    try {
-        KeyWait(SavedGlobalHK)
-    }
-    isPressing := false
-}
-
-RefreshWindowList(*) {
-    global MapAvailable, MapSelected
-    MapAvailable.Clear()
-    
-    For hwnd in WinGetList() {
-        title := WinGetTitle(hwnd)
-        Try pName := WinGetProcessName(hwnd)
-        pName := pName ?? ""
-        
-        if (title == "" || InStr(title, "Macro Tool Pro") || title == "Program Manager")
-            continue
-            
-        ; Filtro restrito ao Ragnarok
-        isRag := (InStr(title, "Ragnarok") || InStr(pName, "ragexe", false) || InStr(pName, "rag", false))
-        if (!isRag)
-            continue
-            
-        if (!MapSelected.Has(hwnd))
-            MapAvailable[hwnd] := "[" pName "] " title " (" hwnd ")"
-    }
-    
-    UpdateListsUI()
-}
-
-UpdateListsUI() {
-    global LB_Available, LB_Selected, MapAvailable, MapSelected
-    global ArrAvailableHwnds, ArrSelectedHwnds, IsWinMgrExpanded
-    
-    ArrAvailableHwnds := []
-    itemsA := []
-    For hwnd, entry in MapAvailable {
-        ArrAvailableHwnds.Push(hwnd)
-        itemsA.Push(entry)
-    }
-    
-    ArrSelectedHwnds := []
-    itemsS := []
-    For hwnd, entry in MapSelected {
-        ArrSelectedHwnds.Push(hwnd)
-        itemsS.Push(entry)
-    }
-    
-    if (!IsWinMgrExpanded)
-        return
-        
-    try {
-        LB_Available.Delete()
-        if (itemsA.Length > 0)
-            LB_Available.Add(itemsA)
-            
-        LB_Selected.Delete()
-        if (itemsS.Length > 0)
-            LB_Selected.Add(itemsS)
-            
-        UpdateBtnStates()
-    }
-}
-
-UpdateBtnStates(*) {
-    global LB_Available, LB_Selected, BtnFocus, BtnAdd, BtnRemove
-    
-    valA := LB_Available.Value
-    valS := LB_Selected.Value
-    
-    ; Verifica seleções em ambas as listas
-    hasSelA := (valA is Array) ? (valA.Length > 0) : (IsNumber(valA) && valA > 0)
-    hasSelS := (valS is Array) ? (valS.Length > 0) : (IsNumber(valS) && valS > 0)
-    
-    ; Habilita Focus se houver algo selecionado em qualquer lista
-    BtnFocus.Enabled := hasSelA || hasSelS
-    
-    ; Mantém lógica original para Adicionar/Remover
-    BtnAdd.Enabled := hasSelA
-    BtnRemove.Enabled := hasSelS
-}
-
-AddSelected(*) {
-    global LB_Available, MapAvailable, MapSelected, ArrAvailableHwnds
-    indices := LB_Available.Value
-    if (Type(indices) != "Array")
-        indices := [indices]
-        
-    For idx in indices {
-        if (idx > 0 && idx <= ArrAvailableHwnds.Length) {
-            hwnd := ArrAvailableHwnds[idx]
-            MapSelected[hwnd] := MapAvailable[hwnd]
-        }
-    }
-    RefreshWindowList()
-}
-
-RemoveSelected(*) {
-    global LB_Selected, MapAvailable, MapSelected, ArrSelectedHwnds
-    indices := LB_Selected.Value
-    if (Type(indices) != "Array")
-        indices := [indices]
-        
-    For idx in indices {
-        if (idx > 0 && idx <= ArrSelectedHwnds.Length) {
-            hwnd := ArrSelectedHwnds[idx]
-            MapSelected.Delete(hwnd)
-        }
-    }
-    RefreshWindowList()
-}
-
-FocusSelected(*) {
-    global LB_Available, LB_Selected, ArrAvailableHwnds, ArrSelectedHwnds
-    
-    hwnd := 0
-    
-    ; Tenta capturar HWND da lista da Esquerda primeiro
-    valA := LB_Available.Value
-    indicesA := (valA is Array) ? valA : (valA > 0 ? [valA] : [])
-    if (indicesA.Length > 0) {
-        hwnd := ArrAvailableHwnds[indicesA[1]]
-    } 
-    ; Se não houver nada na esquerda, tenta na Direita
-    else {
-        valS := LB_Selected.Value
-        indicesS := (valS is Array) ? valS : (valS > 0 ? [valS] : [])
-        if (indicesS.Length > 0)
-            hwnd := ArrSelectedHwnds[indicesS[1]]
-    }
-
-    if (hwnd && WinExist(hwnd)) {
-        WinActivate(hwnd)
-    }
-}
-
-SetDarkWindowFrame(hwnd, boolEnable) {
-    if VerCompare(A_OSVersion, "10.0.17763") >= 0 {
+SetDarkWindowFrame(hwnd, boolEnable)
+{
+    if VerCompare(A_OSVersion, "10.0.17763") >= 0
+    {
         attr := VerCompare(A_OSVersion, "10.0.18985") >= 0 ? 20 : 19
         DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", attr, "int*", boolEnable, "int", 4)
     }
 }
 
+; --- HANDLERS ---
 
+HandleCheckClick(Ctrl, *)
+{
+    val := Ctrl.Value
+    if (val == 1)
+    {
+        Ctrl.Value := -1
+    }
+    else if (val == -1)
+    {
+        Ctrl.Value := 0
+    }
+    else if (val == 0)
+    {
+        Ctrl.Value := 1
+    }
+    SpammerMotor.ReloadKey(Ctrl)
+}
+
+ToggleMotor(*)
+{
+    global ArrSelectedHwnds, BtnStatus, MethodDDL, DelayEdit
+    if (!SpammerMotor.IsActive)
+    {
+        SoundPlay "sfx/online.mp3"
+        methods := Map(1, "AHI", 2, "ScanCode", 3, "Standard", 4, "SendPlay", 5, "PostMessage")
+        if (methods.Has(MethodDDL.Value))
+        {
+            SpammerMotor.SetSendMethod(methods[MethodDDL.Value])
+        }
+        SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
+        SpammerMotor.StartEngine(DelayEdit.Value)
+        BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
+    }
+    else
+    {
+        SoundPlay "sfx/offline.mp3"
+        SpammerMotor.StopEngine()
+        BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
+    }
+}
+
+UpdateHotkeysGui(*)
+{
+    global HK_Global, SavedGlobalHK
+    SavedGlobalHK := HK_Global.Value
+    ApplyHotkeys()
+}
+
+ApplyHotkeys()
+{
+    global SavedGlobalHK, CurrentBoundGlobal
+    if (CurrentBoundGlobal != "" && CurrentBoundGlobal != SavedGlobalHK)
+    {
+        try
+        {
+            Hotkey(CurrentBoundGlobal, "Off")
+        }
+        catch
+        {
+            ; Silencioso
+        }
+    }
+    if (SavedGlobalHK != "")
+    {
+        try
+        {
+            Hotkey("~" SavedGlobalHK, (*) => ToggleMotor(), "On")
+            CurrentBoundGlobal := SavedGlobalHK
+        }
+        catch
+        {
+            ; Silencioso
+        }
+    }
+}
+
+RefreshWindowList(*)
+{
+    global MapAvailable, MapSelected
+    MapAvailable.Clear()
+    For hwnd in WinGetList()
+    {
+        title := WinGetTitle(hwnd)
+        try
+        {
+            pName := WinGetProcessName(hwnd)
+        }
+        catch
+        {
+            pName := ""
+        }
+        if (title == "" || InStr(title, "Macro Tool Pro") || title == "Program Manager")
+        {
+             continue
+        }
+        if (InStr(title, "Ragnarok") || InStr(pName, "rag", false))
+        {
+            if (!MapSelected.Has(hwnd))
+            {
+                MapAvailable[hwnd] := "[" pName "] " title " (" hwnd ")"
+            }
+        }
+    }
+    UpdateListsUI()
+}
+
+UpdateListsUI()
+{
+    global LB_Available, LB_Selected, MapAvailable, MapSelected, ArrAvailableHwnds, ArrSelectedHwnds
+    ArrAvailableHwnds := []
+    itemsA := []
+    For hwnd, entry in MapAvailable
+    {
+        ArrAvailableHwnds.Push(hwnd)
+        itemsA.Push(entry)
+    }
+    ArrSelectedHwnds := []
+    itemsS := []
+    For hwnd, entry in MapSelected
+    {
+        ArrSelectedHwnds.Push(hwnd)
+        itemsS.Push(entry)
+    }
+    try
+    {
+        LB_Available.Delete()
+        if (itemsA.Length > 0)
+        {
+            LB_Available.Add(itemsA)
+        }
+        LB_Selected.Delete()
+        if (itemsS.Length > 0)
+        {
+            LB_Selected.Add(itemsS)
+        }
+    }
+    catch
+    {
+        ; Silencioso
+    }
+}
+
+AddSelected(*)
+{
+    global LB_Available, MapAvailable, MapSelected, ArrAvailableHwnds
+    val := LB_Available.Value
+    if (IsObject(val))
+    {
+        for idx in val
+        {
+            hwnd := ArrAvailableHwnds[idx]
+            MapSelected[hwnd] := MapAvailable[hwnd]
+        }
+        RefreshWindowList()
+    }
+    else if (IsNumber(val) && val > 0)
+    {
+        hwnd := ArrAvailableHwnds[val]
+        MapSelected[hwnd] := MapAvailable[hwnd]
+        RefreshWindowList()
+    }
+}
+
+RemoveSelected(*) {
+    global LB_Selected, MapSelected, ArrSelectedHwnds
+    val := LB_Selected.Value
+    if (IsObject(val))
+    {
+        for idx in val
+        {
+            hwnd := ArrSelectedHwnds[idx]
+            MapSelected.Delete(hwnd)
+        }
+        RefreshWindowList()
+    }
+    else if (IsNumber(val) && val > 0)
+    {
+        hwnd := ArrSelectedHwnds[val]
+        MapSelected.Delete(hwnd)
+        RefreshWindowList()
+    }
+}
+
+FocusSelected(*)
+{
+    global LB_Available, LB_Selected, ArrAvailableHwnds, ArrSelectedHwnds
+    valA := LB_Available.Value
+    valS := LB_Selected.Value
+    
+    hwnd := 0
+    if (IsObject(valA) && valA.Length > 0)
+    {
+        hwnd := ArrAvailableHwnds[valA[1]]
+    }
+    else if (IsNumber(valA) && valA > 0)
+    {
+        hwnd := ArrAvailableHwnds[valA]
+    }
+    else if (IsObject(valS) && valS.Length > 0)
+    {
+        hwnd := ArrSelectedHwnds[valS[1]]
+    }
+    else if (IsNumber(valS) && valS > 0)
+    {
+        hwnd := ArrSelectedHwnds[valS]
+    }
+
+    if (hwnd && WinExist(hwnd))
+    {
+        WinActivate(hwnd)
+    }
+}
+
+AddBuffDialog(*)
+{
+    ibName := InputBox("Nome do Buff:", "Novo Buff").Value
+    if (ibName == "")
+    {
+        return
+    }
+    ibKey := InputBox("Tecla (Ex: F5):", "Tecla").Value
+    ibTime := InputBox("Intervalo (segundos):", "Timer").Value
+    if (IsNumber(ibTime))
+    {
+        LV_Buffs.Add("Check", ibName, ibKey, ibTime, "Ativo")
+        SpammerMotor.RegisterBuff(ibName, ibKey, Integer(ibTime) * 1000, true)
+    }
+}
+
+AddGearDialog(*)
+{
+    ibName := InputBox("Nome (Ex: Set Burst):", "Gear Switch").Value
+    if (ibName == "")
+    {
+        return
+    }
+    ibTrig := InputBox("Gatilho (Segurar qual tecla?):", "Trigger").Value
+    ibP := InputBox("Teclas ao apertar (Separe por vírgula):", "Press").Value
+    ibR := InputBox("Teclas ao soltar (Separe por vírgula):", "Release").Value
+    LV_Gear.Add("", ibName, ibTrig, ibP, ibR)
+    SpammerMotor.RegisterGearMacro(ibName, ibTrig, StrSplit(ibP, ","), StrSplit(ibR, ","))
+}
+
+UpdateWinButtons(*)
+{
+    global LB_Available, LB_Selected, BtnAdd, BtnRemove, BtnFocus
+    
+    valA := LB_Available.Value
+    valS := LB_Selected.Value
+
+    ; Verifica se há itens selecionados de forma ultra-robusta (Array vs Número vs String)
+    hasA := IsObject(valA) ? (valA.Length > 0) : (IsNumber(valA) ? (valA > 0) : false)
+    hasS := IsObject(valS) ? (valS.Length > 0) : (IsNumber(valS) ? (valS > 0) : false)
+    
+    BtnAdd.Enabled := hasA
+    BtnRemove.Enabled := hasS
+    BtnFocus.Enabled := (hasA || hasS)
+}

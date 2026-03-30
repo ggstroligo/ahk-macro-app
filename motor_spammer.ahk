@@ -3,25 +3,21 @@
 
 /**
  * ============================================================================
- * MOTOR_SPAMMER.AHK v6.0 - GameGuard Bypass via AutoHotInterception
+ * MOTOR_SPAMMER.AHK v7.3 - Maximum Stability Syntax
  * ============================================================================
- *
- * Adicionado Método 5: Interception Driver (AHI).
- * Envia scancodes em nível de hardware, bypassando a flag LLKHF_INJECTED.
  */
 
-; ── Mapas de Scan Codes e Virtual Keys ──
-; ── Mapas desativados em prol da tradução nativa dinâmica (GetKeySC/GetKeyVK) ──
-
-Class SpammerMotor {
+Class SpammerMotor
+{
     Static IsActive := false
     Static GlobalDelay := 50
     Static Controls := Map()
     Static TargetHwnds := []
     Static Timers := Map()
-    Static SendMethod := "AHI" ; Padrão novo
+    Static BuffTimers := Map()
+    Static GearMacros := Map()
+    Static SendMethod := "AHI"
     
-    ; Setup global AHI
     Static AHI_Context := ""
     Static _KeybId := 1
     Static _MouseId := 11
@@ -30,227 +26,392 @@ Class SpammerMotor {
     ; API PÚBLICA
     ; -----------------------------------------------------------------
 
-    Static Init(CtrlMap) {
+    Static Init(CtrlMap)
+    {
         this.Controls := CtrlMap
-        
-        Try {
+        try
+        {
             this.AHI_Context := AutoHotInterception()
             devices := this.AHI_Context.GetDeviceList()
-            ; Encontra o 1º teclado e 1º mouse válidos
-            for id, dev in devices {
-                if (dev.IsMouse == 0) {
+            for id, dev in devices
+            {
+                if (dev.IsMouse == 0)
+                {
                     this._KeybId := id
                     break
                 }
             }
-            for id, dev in devices {
-                if (dev.IsMouse == 1) {
+            for id, dev in devices
+            {
+                if (dev.IsMouse == 1)
+                {
                     this._MouseId := id
                     break
                 }
             }
-        } Catch Error as e {
-            ; Se driver não carregou, ignora erro silenciosamente
-            ; UI não vai quebrar se usuário escolher outro método
+        }
+        catch
+        {
+            ; Silencioso
         }
     }
 
-    Static SetTargetWindows(hwndList) {
+    Static SetTargetWindows(hwndList)
+    {
         this.TargetHwnds := hwndList
     }
 
-    Static SetSendMethod(method) {
+    Static SetSendMethod(method)
+    {
         this.SendMethod := method
     }
 
-    Static StartEngine(delayMs) {
+    ; --- CONTROLE DO MOTOR ---
+    Static StartEngine(delayMs)
+    {
         this.IsActive := true
         this.GlobalDelay := Max(1, Integer(delayMs))
 
-        For keyName, ctrl in this.Controls {
+        For keyName, ctrl in this.Controls
+        {
             if (ctrl.Value != 0)
+            {
                 this._StartKey(keyName)
+            }
         }
+        
+        this._StartAllBuffs()
+        this._ToggleGearHotkeys(true)
     }
 
-    Static StopEngine() {
+    Static StopEngine()
+    {
         this.IsActive := false
-        For keyName, timerFn in this.Timers {
+        For keyName, timerFn in this.Timers
+        {
             SetTimer(timerFn, 0)
         }
         this.Timers.Clear()
+        
+        this._StopAllBuffs()
+        this._ToggleGearHotkeys(false)
     }
 
-    Static ReloadKey(ctrl) {
+    ; --- GESTÃO DE BUFFS ---
+    Static RegisterBuff(name, key, interval, active := true)
+    {
+        this.BuffTimers[name] := {key: key, interval: interval, active: active}
+        if (this.IsActive && active)
+        {
+            this._StartBuff(name)
+        }
+    }
+
+    Static _StartBuff(name)
+    {
+        data := this.BuffTimers[name]
+        timerFn := ObjBindMethod(this, "_ExecBuff", name)
+        data.timerFn := timerFn
+        SetTimer(timerFn, data.interval)
+    }
+
+    Static _ExecBuff(name, *)
+    {
         if (!this.IsActive)
+        {
             return
+        }
+        data := this.BuffTimers[name]
+        if (!data.active)
+        {
+            return
+        }
+        this._ExecuteAction(data.key, false)
+    }
+
+    Static _StartAllBuffs()
+    {
+        For name, data in this.BuffTimers
+        {
+            if (data.active)
+            {
+                this._StartBuff(name)
+            }
+        }
+    }
+
+    Static _StopAllBuffs()
+    {
+        For name, data in this.BuffTimers
+        {
+            if (data.HasProp("timerFn"))
+            {
+                SetTimer(data.timerFn, 0)
+            }
+        }
+    }
+
+    ; --- GESTÃO DE GEAR SWITCH ---
+    Static RegisterGearMacro(name, trigger, onPressArr, onReleaseArr := [])
+    {
+        this.GearMacros[name] := {trigger: trigger, onPress: onPressArr, onRelease: onReleaseArr}
+        if (this.IsActive)
+        {
+            this._ToggleGearHotkeys(true)
+        }
+    }
+
+    Static _ToggleGearHotkeys(state)
+    {
+        For name, data in this.GearMacros
+        {
+            try
+            {
+                actionPress := ObjBindMethod(this, "_ExecGearPress", name)
+                actionRelease := ObjBindMethod(this, "_ExecGearRelease", name)
+                Hotkey(data.trigger, state ? actionPress : "Off")
+                Hotkey(data.trigger " Up", state ? actionRelease : "Off")
+            }
+            catch
+            {
+                ; Silencioso
+            }
+        }
+    }
+
+    Static _ExecGearPress(name, *)
+    {
+        if (!this.IsActive)
+        {
+            return
+        }
+        data := this.GearMacros[name]
+        For key in data.onPress
+        {
+            this._ExecuteAction(key, false)
+            Sleep(20)
+        }
+    }
+
+    Static _ExecGearRelease(name, *)
+    {
+        if (!this.IsActive)
+        {
+            return
+        }
+        data := this.GearMacros[name]
+        For key in data.onRelease
+        {
+            this._ExecuteAction(key, false)
+            Sleep(20)
+        }
+    }
+
+    ; -----------------------------------------------------------------
+    ; MOTOR DE EXECUÇÃO CORE
+    ; -----------------------------------------------------------------
+
+    Static _ExecuteAction(keyName, doClick)
+    {
+        if (this.TargetHwnds.Length > 0)
+        {
+            found := false
+            activeHwnd := WinActive("A")
+            for target in this.TargetHwnds
+            {
+                if (activeHwnd == target)
+                {
+                    found := true
+                    break
+                }
+            }
+            if (!found)
+            {
+                return
+            }
+        }
+
+        switch this.SendMethod
+        {
+            case "AHI":         this._DoAHI(keyName, doClick)
+            case "ScanCode":    this._DoScanCode(keyName, doClick)
+            case "Standard":    this._DoStandard(keyName, doClick)
+            case "SendPlay":    this._DoSendPlay(keyName, doClick)
+            case "PostMessage": this._DoPostMessage(keyName, doClick)
+            default:            this._DoAHI(keyName, doClick)
+        }
+    }
+
+    Static ReloadKey(ctrl)
+    {
+        if (!this.IsActive)
+        {
+            return
+        }
         keyName := Trim(ctrl.Text)
-        if (ctrl.Value == 0) {
+        if (ctrl.Value == 0)
+        {
             this._StopKey(keyName)
-        } else {
+        }
+        else
+        {
             this._StartKey(keyName)
         }
     }
 
-    ; -----------------------------------------------------------------
-    ; TIMER MANAGEMENT
-    ; -----------------------------------------------------------------
-
-    Static _StartKey(keyName) {
+    Static _StartKey(keyName)
+    {
         if (this.Timers.Has(keyName))
+        {
             return
+        }
         timerFn := ObjBindMethod(this, "_Tick", keyName)
         this.Timers[keyName] := timerFn
         SetTimer(timerFn, this.GlobalDelay)
     }
 
     Static _StopKey(keyName) {
-        if (this.Timers.Has(keyName)) {
+        if (this.Timers.Has(keyName))
+        {
             SetTimer(this.Timers[keyName], 0)
             this.Timers.Delete(keyName)
         }
     }
 
-    ; -----------------------------------------------------------------
-    ; TICK
-    ; -----------------------------------------------------------------
-
-    Static _Tick(keyName, *) {
-        if (!this.IsActive) {
-            this._StopKey(keyName)
+    Static _Tick(keyName, *)
+    {
+        if (!this.IsActive || !this.Controls.Has(keyName))
+        {
             return
         }
-        if (!this.Controls.Has(keyName)) {
-            this._StopKey(keyName)
-            return
-        }
-
         ctrl := this.Controls[keyName]
-        state := ctrl.Value
-        if (state == 0) {
-            this._StopKey(keyName)
+        if (ctrl.Value == 0 || !GetKeyState(keyName, "P"))
+        {
             return
         }
-
-        ; Não enviar se tecla física não pressionada
-        if (!GetKeyState(keyName, "P"))
-            return
-
-        doClick := (state == 1)
-
-        switch this.SendMethod {
-            case "AHI":        this._DoAHI(keyName, doClick)
-            case "ScanCode":   this._DoScanCode(keyName, doClick)
-            case "Standard":   this._DoStandard(keyName, doClick)
-            case "SendPlay":   this._DoSendPlay(keyName, doClick)
-            case "PostMessage": this._DoPostMessage(keyName, doClick)
-            default:           this._DoAHI(keyName, doClick)
-        }
+        this._ExecuteAction(keyName, ctrl.Value == 1)
     }
 
     ; =================================================================
-    ; MÉTODO 5: AUTOHOTINTERCEPTION (Driver Ring 0) -- THE ULTIMATE BYPASS
+    ; MÉTODOS DE ENVIO
     ; =================================================================
-    Static _DoAHI(keyName, doClick) {
+
+    Static _DoAHI(keyName, doClick)
+    {
         if (!IsObject(this.AHI_Context))
+        {
             return
-            
+        }
         sc := GetKeySC(keyName)
         if (!sc)
+        {
             return
-        
-        ; Enviar Key Down e Up via driver Kernel
-        Try this.AHI_Context.SendKeyEvent(this._KeybId, sc, 1)
-        Sleep(10)
-        Try this.AHI_Context.SendKeyEvent(this._KeybId, sc, 0)
-        
-        if (doClick) {
-            ; Botão Esquerdo Down (btn=0)
-            Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 1)
+        }
+        try
+        {
+            this.AHI_Context.SendKeyEvent(this._KeybId, sc, 1)
             Sleep(10)
-            ; Botão Esquerdo Up
-            Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 0)
+            this.AHI_Context.SendKeyEvent(this._KeybId, sc, 0)
+        }
+        catch
+        {
+            ; Ignora
+        }
+        if (doClick)
+        {
+            try
+            {
+                this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 1)
+                Sleep(10)
+                this.AHI_Context.SendMouseButtonEvent(this._MouseId, 0, 0)
+            }
+            catch
+            {
+                ; Ignora
+            }
         }
     }
 
-    Static _DoAHIMouseClick(btn) {
-        if (!IsObject(this.AHI_Context))
-            return
-        Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, btn, 1)
-        Sleep(10)
-        Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, btn, 0)
-    }
-
-    ; =================================================================
-    ; OUTROS MÉTODOS MANTIDOS COMO BACKUP
-    ; =================================================================
-
-    Static _DoScanCode(keyName, doClick) {
+    Static _DoScanCode(keyName, doClick)
+    {
         sc := GetKeySC(keyName)
         if (!sc)
+        {
             return
+        }
         this._RawKeyboard(sc, 0x0008)
         Sleep(10)
         this._RawKeyboard(sc, 0x000A)
         if (doClick)
+        {
             this._RawMouseClick(0)
+        }
     }
 
-    Static _DoStandard(keyName, doClick) {
+    Static _DoStandard(keyName, doClick)
+    {
         Send("{" keyName "}")
         if (doClick)
+        {
             Click("Left")
+        }
     }
 
-    Static _DoSendPlay(keyName, doClick) {
+    Static _DoSendPlay(keyName, doClick)
+    {
         SendPlay("{" keyName "}")
         if (doClick)
+        {
             SendPlay("{Click}")
+        }
     }
 
-    Static _DoPostMessage(keyName, doClick) {
+    Static _DoPostMessage(keyName, doClick)
+    {
         vk := GetKeyVK(keyName)
-        if (!vk)
-            return
         sc := GetKeySC(keyName)
-        target := "A"
-        if (this.TargetHwnds.Length > 0) {
-            for hwnd in this.TargetHwnds {
-                if WinExist("ahk_id " hwnd) {
-                    target := "ahk_id " hwnd
-                    break
-                }
-            }
+        if (!vk)
+        {
+            return
         }
+        target := "ahk_id " WinActive("A")
         lParamDown := 1 | (sc << 16)
         lParamUp := 1 | (sc << 16) | (0xC0000000)
-        Try PostMessage(0x100, vk, lParamDown,, target)
-        Sleep(10)
-        Try PostMessage(0x101, vk, lParamUp,, target)
-        if (doClick) {
+        try
+        {
+            PostMessage(0x100, vk, lParamDown,, target)
+            Sleep(10)
+            PostMessage(0x101, vk, lParamUp,, target)
+        }
+        catch
+        {
+            ; Ignora
+        }
+        if (doClick)
+        {
             this._DoPostMessageClick(0)
         }
     }
 
-    Static _DoPostMessageClick(btn) {
+    Static _DoPostMessageClick(btn)
+    {
         msgDown := btn == 0 ? 0x201 : 0x204
-        msgUp   := btn == 0 ? 0x202 : 0x205
-        
-        target := "A"
-        if (this.TargetHwnds.Length > 0) {
-            for hwnd in this.TargetHwnds {
-                if WinExist("ahk_id " hwnd) {
-                    target := "ahk_id " hwnd
-                    break
-                }
-            }
+        msgUp := btn == 0 ? 0x202 : 0x205
+        target := "ahk_id " WinActive("A")
+        try
+        {
+            PostMessage(msgDown, 0, 0,, target)
+            Sleep(10)
+            PostMessage(msgUp, 0, 0,, target)
         }
-        Try PostMessage(msgDown, 0, 0,, target)
-        Sleep(10)
-        Try PostMessage(msgUp, 0, 0,, target)
+        catch
+        {
+            ; Ignora
+        }
     }
 
-    Static _RawKeyboard(scanCode, flags) {
+    Static _RawKeyboard(scanCode, flags)
+    {
         off := (A_PtrSize == 8) ? 8 : 4
         sz := (A_PtrSize == 8) ? 40 : 28
         input := Buffer(sz, 0)
@@ -261,10 +422,10 @@ Class SpammerMotor {
         DllCall("user32\SendInput", "UInt", 1, "Ptr", input, "Int", sz)
     }
 
-    Static _RawMouseClick(btn := 0) {
+    Static _RawMouseClick(btn := 0)
+    {
         downFlag := btn == 0 ? 0x0002 : 0x0008
-        upFlag   := btn == 0 ? 0x0004 : 0x0010
-        
+        upFlag := btn == 0 ? 0x0004 : 0x0010
         off := (A_PtrSize == 8) ? 8 : 4
         sz := (A_PtrSize == 8) ? 40 : 28
         inputDown := Buffer(sz, 0)
