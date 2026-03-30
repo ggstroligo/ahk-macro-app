@@ -133,7 +133,7 @@ Class SpammerMotor {
         }
 
         ; Não enviar se tecla física não pressionada
-        if (!GetKeyState(keyName))
+        if (!GetKeyState(keyName, "P"))
             return
 
         doClick := (state == 1)
@@ -173,6 +173,14 @@ Class SpammerMotor {
         }
     }
 
+    Static _DoAHIMouseClick(btn) {
+        if (!IsObject(this.AHI_Context))
+            return
+        Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, btn, 1)
+        Sleep(10)
+        Try this.AHI_Context.SendMouseButtonEvent(this._MouseId, btn, 0)
+    }
+
     ; =================================================================
     ; OUTROS MÉTODOS MANTIDOS COMO BACKUP
     ; =================================================================
@@ -185,13 +193,13 @@ Class SpammerMotor {
         Sleep(10)
         this._RawKeyboard(sc, 0x000A)
         if (doClick)
-            this._RawMouseClick()
+            this._RawMouseClick(0)
     }
 
     Static _DoStandard(keyName, doClick) {
         Send("{" keyName "}")
         if (doClick)
-            Click()
+            Click("Left")
     }
 
     Static _DoSendPlay(keyName, doClick) {
@@ -220,10 +228,26 @@ Class SpammerMotor {
         Sleep(10)
         Try PostMessage(0x101, vk, lParamUp,, target)
         if (doClick) {
-            Try PostMessage(0x201, 0, 0,, target)
-            Sleep(10)
-            Try PostMessage(0x202, 0, 0,, target)
+            this._DoPostMessageClick(0)
         }
+    }
+
+    Static _DoPostMessageClick(btn) {
+        msgDown := btn == 0 ? 0x201 : 0x204
+        msgUp   := btn == 0 ? 0x202 : 0x205
+        
+        target := "A"
+        if (this.TargetHwnds.Length > 0) {
+            for hwnd in this.TargetHwnds {
+                if WinExist("ahk_id " hwnd) {
+                    target := "ahk_id " hwnd
+                    break
+                }
+            }
+        }
+        Try PostMessage(msgDown, 0, 0,, target)
+        Sleep(10)
+        Try PostMessage(msgUp, 0, 0,, target)
     }
 
     Static _RawKeyboard(scanCode, flags) {
@@ -237,17 +261,20 @@ Class SpammerMotor {
         DllCall("user32\SendInput", "UInt", 1, "Ptr", input, "Int", sz)
     }
 
-    Static _RawMouseClick() {
+    Static _RawMouseClick(btn := 0) {
+        downFlag := btn == 0 ? 0x0002 : 0x0008
+        upFlag   := btn == 0 ? 0x0004 : 0x0010
+        
         off := (A_PtrSize == 8) ? 8 : 4
         sz := (A_PtrSize == 8) ? 40 : 28
         inputDown := Buffer(sz, 0)
         NumPut("UInt", 0, inputDown, 0)
-        NumPut("UInt", 0x0002, inputDown, off + 12)
+        NumPut("UInt", downFlag, inputDown, off + 12)
         DllCall("user32\SendInput", "UInt", 1, "Ptr", inputDown, "Int", sz)
         Sleep(10)
         inputUp := Buffer(sz, 0)
         NumPut("UInt", 0, inputUp, 0)
-        NumPut("UInt", 0x0004, inputUp, off + 12)
+        NumPut("UInt", upFlag, inputUp, off + 12)
         DllCall("user32\SendInput", "UInt", 1, "Ptr", inputUp, "Int", sz)
     }
 }

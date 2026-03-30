@@ -42,6 +42,15 @@ try {
 if (KeysArray.Length == 0)
     KeysArray := ["1", "2", "3", "4", "5", "F1", "F2", "F3", "F4", "F5"]
 
+global SavedGlobalHK := ""
+global CurrentBoundGlobal := ""
+
+try {
+    SavedGlobalHK := IniRead("config.ini", "Settings", "GlobalHK", "F12")
+} catch {
+    SavedGlobalHK := "F12"
+}
+
 global ChkBoxes := Map()
 
 ; MAPAS GLOBAIS DE JANELAS
@@ -56,6 +65,9 @@ global LB_Available := "", LB_Selected := ""
 global BtnFocus := "", BtnAdd := "", BtnRefresh := "", BtnRemove := ""
 global DelayEdit := "", DelayUpDn := "", MethodDDL := "", BtnStatus := ""
 
+global IsWinMgrExpanded := false
+global HK_Global := ""
+
 ; CORES GLOBAIS
 global CLR_BG       := "1a1a2e"
 global CLR_BG2      := "16213e"
@@ -69,14 +81,18 @@ BuildMainGui() {
     global MainGui, LB_Available, LB_Selected, BtnFocus, BtnAdd, BtnRefresh, BtnRemove
     global DelayEdit, DelayUpDn, MethodDDL, BtnStatus, ChkBoxes
     global KeysArray, MapAvailable, MapSelected, ArrAvailableHwnds, ArrSelectedHwnds
+    global HK_Global, SavedGlobalHK
     
     ; Guarda estado anterior (se houver)
     oldDelay := 50
     oldMethod := 1
+    oldChkValues := Map()
     if (MainGui) {
-        ; Salva estado de Delay/Método
+        ; Salva estado de Delay/Método e Checkboxes
         oldDelay := DelayEdit.Value
         oldMethod := MethodDDL.Value
+        for key, cb in ChkBoxes
+            oldChkValues[key] := cb.Value
         MainGui.Destroy()
     }
     
@@ -97,34 +113,40 @@ BuildMainGui() {
     MainGui.Add("Text", "xm y+10 w450 h2 Background" CLR_ACCENT " 0x10")
     
     ; ==================================
-    ; GERENCIADOR LADO A LADO
+    ; GERENCIADOR LADO A LADO (EXPANSÍVEL)
     ; ==================================
-    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
-    MainGui.Add("Text", "xm y+15", "🎯  GERENCIADOR DE JANELAS DE JOGO")
+    MainGui.SetFont("s10 Bold c" CLR_TEXT)
+    btnToggleWin := MainGui.Add("Button", "xm y+15 w450 h30 Background" CLR_BG2, IsWinMgrExpanded ? "🔼  Ocultar Gerenciador de Janelas (Avançado)" : "🔽  Expandir Gerenciador de Janelas (Avançado)")
+    btnToggleWin.OnEvent("Click", (*) => ToggleWinMgr())
     
-    MainGui.SetFont("s9 w400 c" CLR_TEXT)
-    MainGui.Add("Text", "xm y+5 w200", "Janelas Abertas:")
-    MainGui.Add("Text", "x+50 yp w200", "Instâncias Alvo (Macro):")
+    if (IsWinMgrExpanded) {
+        MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+        MainGui.Add("Text", "xm y+15", "🎯  GERENCIADOR DE JANELAS DE JOGO")
+        
+        MainGui.SetFont("s9 w400 c" CLR_TEXT)
+        MainGui.Add("Text", "xm y+5 w200", "Janelas Abertas:")
+        MainGui.Add("Text", "x+50 yp w200", "Instâncias Alvo (Macro):")
+        
+        LB_Available := MainGui.Add("ListBox", "xm y+5 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
+        LB_Available.OnEvent("Change", UpdateBtnStates)
+        
+        BtnFocus   := MainGui.Add("Button", "x+10 yp+5 w30 h25 +Disabled", "👁")
+        BtnFocus.OnEvent("Click", FocusSelected)
+        BtnAdd     := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "->")
+        BtnAdd.OnEvent("Click", AddSelected)
+        BtnRefresh := MainGui.Add("Button", "xp y+2 w30 h25", "🔄")
+        BtnRefresh.OnEvent("Click", RefreshWindowList)
+        BtnRemove  := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "<-")
+        BtnRemove.OnEvent("Click", RemoveSelected)
+        
+        LB_Selected := MainGui.Add("ListBox", "x+10 yp-55 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
+        LB_Selected.OnEvent("Change", UpdateBtnStates)
+        
+        MainGui.SetFont("s8 w400 c" CLR_DIM)
+        MainGui.Add("Text", "xm y+5 w450 Center", "* Se a lista 'Instâncias Alvo' estiver vazia, o macro funcionará em TODAS as janelas.")
+    }
     
-    LB_Available := MainGui.Add("ListBox", "xm y+5 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
-    LB_Available.OnEvent("Change", UpdateBtnStates)
-    
-    BtnFocus   := MainGui.Add("Button", "x+10 yp+5 w30 h25 +Disabled", "👁")
-    BtnFocus.OnEvent("Click", FocusSelected)
-    BtnAdd     := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "->")
-    BtnAdd.OnEvent("Click", AddSelected)
-    BtnRefresh := MainGui.Add("Button", "xp y+2 w30 h25", "🔄")
-    BtnRefresh.OnEvent("Click", RefreshWindowList)
-    BtnRemove  := MainGui.Add("Button", "xp y+2 w30 h25 +Disabled", "<-")
-    BtnRemove.OnEvent("Click", RemoveSelected)
-    
-    LB_Selected := MainGui.Add("ListBox", "x+10 yp-55 w200 h110 Multi Background" CLR_BG2 " c" CLR_TEXT)
-    LB_Selected.OnEvent("Change", UpdateBtnStates)
-    
-    MainGui.SetFont("s8 w400 c" CLR_DIM)
-    MainGui.Add("Text", "xm y+5 w450 Center", "* Se a lista 'Instâncias Alvo' estiver vazia, o macro funcionará em TODAS as janelas.")
-    
-    MainGui.Add("Text", "xm y+5 w450 h1 Background" CLR_DIM " 0x10")
+    MainGui.Add("Text", "xm y+10 w450 h1 Background" CLR_DIM " 0x10")
     
     ; ==============================
     ; DELAY
@@ -168,11 +190,23 @@ BuildMainGui() {
         posOpts := (Index == 1) ? "xm+10 y+10" : ((col == 0) ? "xm+10 y+5" : "x+130 yp")
         
         cb := MainGui.Add("Checkbox", posOpts " w140 h25 Check3 c" CLR_TEXT, " " KeyName)
-        cb.Value := 0
+        cb.Value := oldChkValues.Has(KeyName) ? oldChkValues[KeyName] : 0
         cb.OnEvent("Click", HandleCheckClick)
         ChkBoxes[KeyName] := cb
     }
     
+    ; ==============================
+    ; ATALHOS GLOBAIS E AUTOCLICK
+    ; ==============================
+    MainGui.SetFont("s11 Bold c" CLR_ACCENT)
+    MainGui.Add("Text", "xm y+15", "⚙  CONFIGURAÇÕES DE ATALHO")
+    
+    MainGui.Add("Text", "xm y+5 w120", "Atalho Master (Global):")
+    HK_Global := MainGui.Add("Hotkey", "x+10 yp-2 w100", SavedGlobalHK)
+    HK_Global.OnEvent("Change", UpdateHotkeysGui)
+    
+    MainGui.Add("Text", "xm y+10 w450 h1 Background" CLR_DIM " 0x10")
+
     ; ==============================
     ; STATUS E INÍCIO
     ; ==============================
@@ -189,6 +223,7 @@ BuildMainGui() {
     MainGui.Show("w500 AutoSize")
     
     SpammerMotor.Init(ChkBoxes)
+    ApplyHotkeys()
     if (MapAvailable.Count == 0 && MapSelected.Count == 0)
         RefreshWindowList()
     else
@@ -238,6 +273,12 @@ PromptAddKey(*) {
 ; HANDLERS
 ; ============================================================================
 
+ToggleWinMgr(*) {
+    global IsWinMgrExpanded
+    IsWinMgrExpanded := !IsWinMgrExpanded
+    BuildMainGui()
+}
+
 HandleCheckClick(Ctrl, *) {
     ; AHK já ciclou o valor nativamente (0→1→-1→0) ANTES deste evento disparar.
     ; Remapeamos para nosso ciclo: OFF(0) → Keys Only(-1) → Keys+Mouse(1) → OFF(0)
@@ -252,19 +293,68 @@ HandleCheckClick(Ctrl, *) {
 }
 
 ToggleMotor(*) {
-    global ArrSelectedHwnds
+    global ArrSelectedHwnds, BtnStatus, MethodDDL, DelayEdit
     if (!SpammerMotor.IsActive) {
+        ; Play sound immediately for responsiveness
+        SoundPlay "sfx/online.mp3"
+        
         ; Configura método de envio selecionado
         methods := Map(1, "AHI", 2, "ScanCode", 3, "Standard", 4, "SendPlay", 5, "PostMessage")
         SpammerMotor.SetSendMethod(methods[MethodDDL.Value])
         ; Passa lista de janelas alvo
         SpammerMotor.SetTargetWindows(ArrSelectedHwnds)
         SpammerMotor.StartEngine(DelayEdit.Value)
-        BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
+        if (BtnStatus)
+            BtnStatus.Text := "⏸  DESLIGAR MACRO (ON)"
     } else {
+        SoundPlay "sfx/offline.mp3"
         SpammerMotor.StopEngine()
-        BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
+        if (BtnStatus)
+            BtnStatus.Text := "▶  LIGAR MACRO (OFF)"
     }
+}
+
+UpdateHotkeysGui(*) {
+    global HK_Global, SavedGlobalHK
+    SavedGlobalHK := HK_Global.Value
+    
+    try IniWrite(SavedGlobalHK, "config.ini", "Settings", "GlobalHK")
+    
+    ApplyHotkeys()
+}
+
+ApplyHotkeys() {
+    global SavedGlobalHK, CurrentBoundGlobal
+    
+    if (CurrentBoundGlobal != "" && CurrentBoundGlobal != SavedGlobalHK) {
+        try Hotkey(CurrentBoundGlobal, "Off")
+    }
+    if (SavedGlobalHK != "") {
+        try {
+            Hotkey("~" SavedGlobalHK, ToggleMotorHotkey, "On")
+            CurrentBoundGlobal := SavedGlobalHK
+        } catch as e {
+            try {
+                Hotkey(SavedGlobalHK, ToggleMotorHotkey, "On") ; fallback sem ~
+                CurrentBoundGlobal := SavedGlobalHK
+            } catch as e2 {
+                MsgBox("Erro ao vincular Atalho Global: " SavedGlobalHK "`n" e2.Message, "Erro", "Iconx")
+            }
+        }
+    }
+}
+
+ToggleMotorHotkey(*) {
+    static isPressing := false
+    if (isPressing)
+        return
+    isPressing := true
+    ToggleMotor()
+    ; Aguarda soltar para evitar auto-repeat
+    try {
+        KeyWait(SavedGlobalHK)
+    }
+    isPressing := false
 }
 
 RefreshWindowList(*) {
@@ -293,29 +383,36 @@ RefreshWindowList(*) {
 
 UpdateListsUI() {
     global LB_Available, LB_Selected, MapAvailable, MapSelected
-    global ArrAvailableHwnds, ArrSelectedHwnds
+    global ArrAvailableHwnds, ArrSelectedHwnds, IsWinMgrExpanded
     
-    LB_Available.Delete()
     ArrAvailableHwnds := []
     itemsA := []
     For hwnd, entry in MapAvailable {
         ArrAvailableHwnds.Push(hwnd)
         itemsA.Push(entry)
     }
-    if (itemsA.Length > 0)
-        LB_Available.Add(itemsA)
-        
-    LB_Selected.Delete()
+    
     ArrSelectedHwnds := []
     itemsS := []
     For hwnd, entry in MapSelected {
         ArrSelectedHwnds.Push(hwnd)
         itemsS.Push(entry)
     }
-    if (itemsS.Length > 0)
-        LB_Selected.Add(itemsS)
+    
+    if (!IsWinMgrExpanded)
+        return
         
-    UpdateBtnStates()
+    try {
+        LB_Available.Delete()
+        if (itemsA.Length > 0)
+            LB_Available.Add(itemsA)
+            
+        LB_Selected.Delete()
+        if (itemsS.Length > 0)
+            LB_Selected.Add(itemsS)
+            
+        UpdateBtnStates()
+    }
 }
 
 UpdateBtnStates(*) {
