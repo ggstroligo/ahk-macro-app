@@ -220,8 +220,9 @@ BuildMainGui()
     LV_Sequences.OnEvent("ItemCheck", HandleSequenceCheck)
 
     MainGui.Add("Button", "x200 y+10 w140 h35", "➕ Add Sequência").OnEvent("Click", AddSequenceDialog)
-    MainGui.Add("Button", "x+10 yp w120 h35", "⚡ Executar Teste").OnEvent("Click", ManualTestSequence)
-    MainGui.Add("Button", "x+10 yp w120 h35", "❌ Remover").OnEvent("Click", RemoveSequence)
+    MainGui.Add("Button", "x+10 yp w110 h35", "⚡ Teste").OnEvent("Click", ManualTestSequence)
+    MainGui.Add("Button", "x+10 yp w110 h35", "🖊️ Editar").OnEvent("Click", EditSequenceDialog)
+    MainGui.Add("Button", "x+10 yp w110 h35", "❌ Remover").OnEvent("Click", RemoveSequence)
 
     ; ABA 5: JANELAS
     TabCtrl.UseTab(5)
@@ -665,6 +666,54 @@ AddSequenceDialog(*)
     ; Salva no INI: Formato Nome = Intervalo|Script|Active
     try {
         IniWrite(ibTime "|" ibScript "|1", "config.ini", "Sequences", ibName)
+    }
+}
+
+EditSequenceDialog(*)
+{
+    global LV_Sequences
+    row := LV_Sequences.GetNext()
+    if (row == 0) {
+        MsgBox("Selecione uma sequência na lista para editar.")
+        return
+    }
+
+    oldName := LV_Sequences.GetText(row, 1)
+    oldTime := LV_Sequences.GetText(row, 2)
+    oldScript := LV_Sequences.GetText(row, 3)
+
+    ibName := InputBox("Nome da Sequência:", "Editar Sequência", , oldName).Value
+    if (ibName == "")
+        return
+        
+    ibTime := InputBox("Intervalo de repetição (segundos):", "Editar Timer", , oldTime).Value
+    if (!IsNumber(ibTime))
+        return
+            
+    ibScript := InputBox("Script da Sequência:", "Editar Script", "w400 h250", oldScript).Value
+    if (ibScript == "")
+        return
+
+    ; Se o nome mudou, remove o antigo
+    if (ibName != oldName) {
+        try {
+            IniDelete("config.ini", "Sequences", oldName)
+        }
+        SpammerMotor.UnregisterSequence(oldName)
+    }
+
+    ; Atualiza na Lista
+    LV_Sequences.Modify(row, , ibName, ibTime, ibScript)
+    
+    ; Mantém o estado ativo atual
+    isChecked := LV_Sequences.GetNext(row-1, "Checked") ? 1 : 0
+    
+    ; Registra nova/editada
+    SpammerMotor.RegisterSequence(ibName, ibScript, Integer(ibTime) * 1000, isChecked)
+    
+    ; Salva no INI
+    try {
+        IniWrite(ibTime "|" ibScript "|" isChecked, "config.ini", "Sequences", ibName)
     }
 }
 

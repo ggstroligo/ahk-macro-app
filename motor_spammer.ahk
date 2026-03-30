@@ -226,6 +226,13 @@ Class SpammerMotor
         }
     }
 
+    Static UnregisterSequence(name)
+    {
+        this._StopSequence(name)
+        if (this.Sequences.Has(name))
+            this.Sequences.Delete(name)
+    }
+
     Static ToggleSequence(name, state)
     {
         if (this.Sequences.Has(name))
@@ -251,6 +258,9 @@ Class SpammerMotor
 
     Static _StartSequence(name)
     {
+        if (!this.Sequences.Has(name) || !this.Sequences[name].HasProp("interval"))
+            return
+            
         data := this.Sequences[name]
         timerFn := ObjBindMethod(this, "ExecuteSequence", name)
         data.timerFn := timerFn
@@ -261,6 +271,8 @@ Class SpammerMotor
     {
         For name, data in this.Sequences
         {
+            if (InStr(name, "temp_"))
+                continue
             if (data.active)
                 this._StartSequence(name)
         }
@@ -270,6 +282,8 @@ Class SpammerMotor
     {
         For name, data in this.Sequences
         {
+            if (InStr(name, "temp_"))
+                continue
             this._StopSequence(name)
         }
     }
