@@ -23,6 +23,7 @@ Class SpammerMotor
     Static AHI_Context := ""
     Static _KeybId := 1
     Static _MouseId := 11
+    Static RebindMap := Map()
 
     ; -----------------------------------------------------------------
     ; API PÚBLICA
@@ -50,6 +51,20 @@ Class SpammerMotor
                     this._MouseId := id
                     break
                 }
+            }
+
+            ; Carrega rebinds do config.ini (Fase 1.4)
+            try {
+                rebinds := IniRead("config.ini", "Rebinds")
+                if (rebinds != "") {
+                    for line in StrSplit(rebinds, "`n") {
+                        parts := StrSplit(line, "=")
+                        if (parts.Length == 2)
+                            this.RebindMap[parts[1]] := parts[2]
+                    }
+                }
+            } catch {
+                ; O arquivo config.ini pode não existir ou não ter a seção Rebinds
             }
         }
         catch
@@ -107,9 +122,9 @@ Class SpammerMotor
     }
 
     ; --- GESTÃO DE BUFFS ---
-    Static RegisterBuff(name, key, interval, active := true)
+    Static RegisterBuff(name, key, interval, active := true, sfx := "", actions := "")
     {
-        this.BuffTimers[name] := {key: key, interval: interval, active: active}
+        this.BuffTimers[name] := {key: key, interval: interval, active: active, sfx: sfx, actions: actions}
         if (this.IsActive && active)
         {
             this._StartBuff(name)
@@ -127,15 +142,38 @@ Class SpammerMotor
     Static _ExecBuff(name, *)
     {
         if (!this.IsActive)
-        {
             return
-        }
+            
         data := this.BuffTimers[name]
         if (!data.active)
-        {
             return
+            
+        ; Som de Alerta (Fase 2.4)
+        if (data.sfx != "" && FileExist(data.sfx))
+            SoundPlay(data.sfx)
+
+        ; Ações Compostas (Fase 2.4/3.4)
+        if (data.actions != "")
+        {
+            For cmd in StrSplit(data.actions, ",") {
+                parts := StrSplit(Trim(cmd), ":")
+                if (parts.Length < 2) {
+                    continue
+                }
+                type := StrUpper(parts[1]), val := parts[2]
+                
+                if (type == "E" || type == "B" || type == "V") { ; Equip / Buff / Voltar (teclas)
+                    this._ExecuteAction(val, false)
+                    Sleep(100)
+                } else if (type == "D") { ; Delay
+                    Sleep(Integer(val))
+                }
+            }
         }
-        this._ExecuteAction(data.key, false)
+        else
+        {
+            this._ExecuteAction(data.key, false)
+        }
     }
 
     Static _StartAllBuffs()
@@ -376,6 +414,10 @@ Class SpammerMotor
                 return
             }
         }
+
+        ; Aplica Rebind se existir (Fase 1.4)
+        if (this.RebindMap.Has(keyName))
+            keyName := this.RebindMap[keyName]
 
         switch this.SendMethod
         {

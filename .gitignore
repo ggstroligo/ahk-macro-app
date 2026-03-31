@@ -1,0 +1,6 @@
+docs/
+pocs/
+bin/
+*.exe
+*.ini
+backups/
