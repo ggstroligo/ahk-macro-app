@@ -4,6 +4,8 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Collections.Generic;
 using System.Text;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace VisionHelper
@@ -12,6 +14,19 @@ namespace VisionHelper
     {
         static string logPath = "vision_debug.log";
         static StringBuilder log = new StringBuilder();
+
+        // WM_COPYDATA IPC
+        const int WM_COPYDATA = 0x004A;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct COPYDATASTRUCT {
+            public IntPtr dwData;
+            public int    cbData;
+            public IntPtr lpData;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, ref COPYDATASTRUCT lParam);
 
         static void Main(string[] args)
         {
@@ -31,29 +46,73 @@ namespace VisionHelper
                 }
                 else if (command == "--read-at") {
                     // --read-at <hpX> <hpY> <spX> <spY> <boxW> <boxH>
-                    // Lê OCR diretamente nas coordenadas absolutas da tela
                     int hpX = int.Parse(args[1]), hpY = int.Parse(args[2]);
                     int spX = int.Parse(args[3]), spY = int.Parse(args[4]);
                     int boxW = int.Parse(args[5]), boxH = int.Parse(args[6]);
-                    
+
                     int hp = ReadOCR(hpX, hpY, boxW, boxH, "HP");
                     int sp = ReadOCR(spX, spY, boxW, boxH, "SP");
-                    
+
                     Console.WriteLine("{\"hp_ocr\": " + hp + ", \"sp_ocr\": " + sp + "}");
                 }
+                else if (command == "--daemon-ipc") {
+                    // --daemon-ipc <targetHwnd> <hpX> <hpY> <spX> <spY> <boxW> <boxH> [intervalMs]
+                    // Runs in loop, sends "hp=NN;sp=NN" via WM_COPYDATA to targetHwnd
+                    IntPtr targetHwnd = new IntPtr(long.Parse(args[1]));
+                    int hpX = int.Parse(args[2]), hpY = int.Parse(args[3]);
+                    int spX = int.Parse(args[4]), spY = int.Parse(args[5]);
+                    int boxW = int.Parse(args[6]), boxH = int.Parse(args[7]);
+                    int interval = args.Length > 8 ? int.Parse(args[8]) : 150;
+
+                    RunDaemon(targetHwnd, hpX, hpY, spX, spY, boxW, boxH, interval);
+                }
                 else if (command == "--read-stats") {
-                    // Retrocompatibilidade com o motor_visao.ahk existente
+                    // Retrocompatibilidade
                     int hX = int.Parse(args[1]), hY = int.Parse(args[2]);
                     int sX = int.Parse(args[4]), sY = int.Parse(args[5]);
                     int off = int.Parse(args[7]);
-                    
-                    int hp = ReadOCR(hX + off - 5, hY - 8, 35, 16, "HP"); 
+
+                    int hp = ReadOCR(hX + off - 5, hY - 8, 35, 16, "HP");
                     int sp = ReadOCR(sX + off - 5, sY - 8, 35, 16, "SP");
 
                     Console.WriteLine("{\"hp_ocr\": " + hp + ", \"sp_ocr\": " + sp + ", \"hp_bar\": 100, \"sp_bar\": 100}");
                 }
             } catch (Exception ex) {
                 Console.WriteLine("{\"error\": \"" + ex.Message.Replace("\"", "'").Replace("\n"," ") + "\"}");
+            }
+        }
+
+        // =====================================================================
+        // DAEMON MODE: Loop continuo com IPC via WM_COPYDATA
+        // =====================================================================
+        static void RunDaemon(IntPtr targetHwnd, int hpX, int hpY, int spX, int spY, int boxW, int boxH, int intervalMs)
+        {
+            while (true) {
+                try {
+                    int hp = ReadOCR(hpX, hpY, boxW, boxH, "HP");
+                    int sp = ReadOCR(spX, spY, boxW, boxH, "SP");
+                    string msg = "hp=" + hp + ";sp=" + sp;
+                    SendCopyData(targetHwnd, msg);
+                } catch {
+                    // Silencioso — continua tentando
+                }
+                Thread.Sleep(intervalMs);
+            }
+        }
+
+        static void SendCopyData(IntPtr targetHwnd, string message)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(message + "\0");
+            IntPtr pData = Marshal.AllocHGlobal(bytes.Length);
+            try {
+                Marshal.Copy(bytes, 0, pData, bytes.Length);
+                COPYDATASTRUCT cds;
+                cds.dwData = new IntPtr(0x4D54);  // "MT" magic identifier
+                cds.cbData = bytes.Length;
+                cds.lpData = pData;
+                SendMessage(targetHwnd, WM_COPYDATA, IntPtr.Zero, ref cds);
+            } finally {
+                Marshal.FreeHGlobal(pData);
             }
         }
 
