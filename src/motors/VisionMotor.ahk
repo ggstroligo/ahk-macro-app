@@ -68,7 +68,8 @@ class VisionMotor {
             Run(cmd, A_ScriptDir, "Hide", &pid)
             this._pid := pid
             this._daemonRunning := true
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -216,7 +217,8 @@ class VisionMotor {
             }
             LblDebugHP.Redraw()
             LblDebugSP.Redraw()
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -238,10 +240,12 @@ class VisionMotor {
                     LblVisaoStatus.Text := "Status: 🟢 Calibrado (HP:" hpX "," hpY " SP:" spX "," spY ")"
                     LblVisaoStatus.Opt("cGreen")
                     BtnMap.Text := "🔄 Recalibrar"
-                } catch {
+                } catch as _ {
+                    _ := 0
                 }
             }
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -251,7 +255,8 @@ class VisionMotor {
             IniWrite(this.OcrHP.Y, "config.ini", "Vision", "HpY")
             IniWrite(this.OcrSP.X, "config.ini", "Vision", "SpX")
             IniWrite(this.OcrSP.Y, "config.ini", "Vision", "SpY")
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -333,7 +338,8 @@ class VisionMotor {
             }
             LblDebugHP.Redraw()
             LblDebugSP.Redraw()
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 

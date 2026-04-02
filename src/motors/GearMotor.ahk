@@ -41,7 +41,8 @@ class GearMotor {
                 actionRelease := ObjBindMethod(this, "_ExecRelease", name)
                 Hotkey(data.trigger, state ? actionPress : "Off")
                 Hotkey(data.trigger " Up", state ? actionRelease : "Off")
-            } catch {
+            } catch as _ {
+                _ := 0
             }
         }
     }

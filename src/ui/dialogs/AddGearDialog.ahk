@@ -6,7 +6,9 @@
 AddGearDialog(*) {
     global LV_Gear
     ibName := InputBox("Nome (Ex: Set Burst):", "Gear Switch").Value
-    if (ibName == "") return
+    if (ibName == "") {
+         return
+    }
     ibTrig := InputBox("Gatilho (Segurar qual tecla?):", "Trigger").Value
     ibP    := InputBox("Teclas ao apertar (Separe por vírgula):", "Press").Value
     ibR    := InputBox("Teclas ao soltar (Separe por vírgula):", "Release").Value

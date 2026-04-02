@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/gutos/.claude/projects/c--Users-gutos-Desktop-ahk-macro-app/memory/**)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\gutos\\.claude\\projects\\c--Users-gutos-Desktop-ahk-macro-app\\memory"
+    ]
+  }
+}

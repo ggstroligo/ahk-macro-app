@@ -21,7 +21,6 @@ BuildConfigTab(gui, tabCtrl) {
 
     ChkDebugVisao := gui.Add("Checkbox", "x200 y185 w350 h30", "Debug mode (overlays de OCR)")
     try ChkDebugVisao.Value := IniRead("config.ini", "Settings", "DebugVisao", 0)
-    catch {}
     ChkDebugVisao.OnEvent("Click", (ctrl, *) => IniWrite(ctrl.Value, "config.ini", "Settings", "DebugVisao"))
 }
 
@@ -33,29 +32,27 @@ UpdateHotkeysGui(*) {
     global HK_Global, HK_Visao, SavedGlobalHK, SavedVisaoHK
     SavedGlobalHK := HK_Global.Value
     SavedVisaoHK  := HK_Visao.Value
-    try {
-        IniWrite(SavedGlobalHK, "config.ini", "Settings", "GlobalHK")
-        IniWrite(SavedVisaoHK,  "config.ini", "Settings", "VisaoHK")
-    } catch {}
+    try IniWrite(SavedGlobalHK, "config.ini", "Settings", "GlobalHK")
+    try IniWrite(SavedVisaoHK,  "config.ini", "Settings", "VisaoHK")
     ApplyHotkeys()
 }
 
 ApplyHotkeys() {
     global SavedGlobalHK, SavedVisaoHK, CurrentBoundGlobal, CurrentBoundVisao
 
-    try { if (CurrentBoundGlobal != "") Hotkey(CurrentBoundGlobal, "Off") } catch {}
-    try {
-        if (SavedGlobalHK != "") {
-            Hotkey("~" SavedGlobalHK, (*) => ToggleMotor(), "On")
-            CurrentBoundGlobal := SavedGlobalHK
-        }
-    } catch {}
+    if (CurrentBoundGlobal != "") {
+        try Hotkey(CurrentBoundGlobal, "Off")
+    }
+    if (SavedGlobalHK != "") {
+        try Hotkey("~" SavedGlobalHK, (*) => ToggleMotor(), "On")
+        CurrentBoundGlobal := SavedGlobalHK
+    }
 
-    try { if (CurrentBoundVisao != "") Hotkey(CurrentBoundVisao, "Off") } catch {}
-    try {
-        if (SavedVisaoHK != "") {
-            Hotkey("~" SavedVisaoHK, (*) => VisionMotor.ToggleHotkey(), "On")
-            CurrentBoundVisao := SavedVisaoHK
-        }
-    } catch {}
+    if (CurrentBoundVisao != "") {
+        try Hotkey(CurrentBoundVisao, "Off")
+    }
+    if (SavedVisaoHK != "") {
+        try Hotkey("~" SavedVisaoHK, (*) => VisionMotor.ToggleHotkey(), "On")
+        CurrentBoundVisao := SavedVisaoHK
+    }
 }

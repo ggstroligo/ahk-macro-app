@@ -37,11 +37,8 @@ StartCapture(originalKey, btnCtrl, parentGui) {
     if (captured == "") captured := ih.Input
     if (captured != "") {
         btnCtrl.Text := "Mapeado: " captured
-        try {
-            IniWrite(captured, "config.ini", "Rebinds", originalKey)
-            ; Atualiza rebind no InputRouter em tempo real
-            InputRouter.RebindMap[originalKey] := captured
-            MsgBox("Tecla " originalKey " agora emula " captured ".")
-        } catch {}
+        try IniWrite(captured, "config.ini", "Rebinds", originalKey)
+        InputRouter.RebindMap[originalKey] := captured
+        MsgBox("Tecla " originalKey " agora emula " captured ".")
     }
 }

@@ -65,10 +65,14 @@ RefreshWindowList(*) {
     MapAvailable.Clear()
     for hwnd in WinGetList() {
         title := WinGetTitle(hwnd)
-        try pName := WinGetProcessName(hwnd)
-        catch pName := ""
-        if (title == "" || InStr(title, "Macro Tool Pro") || title == "Program Manager")
+        try {
+            pName := WinGetProcessName(hwnd)
+        } catch {
+            pName := ""
+        }
+        if (title == "" || InStr(title, "Macro Tool Pro") || title == "Program Manager") {
             continue
+        }
         if (InStr(title, "Ragnarok") || InStr(pName, "rag", false)) {
             if !MapSelected.Has(hwnd)
                 MapAvailable[hwnd] := {title: title, pName: pName,
@@ -80,22 +84,26 @@ RefreshWindowList(*) {
 
 UpdateListsUI() {
     global LB_Available, LB_Selected, MapAvailable, MapSelected, ArrAvailableHwnds, ArrSelectedHwnds
-    ArrAvailableHwnds := [], itemsA := []
+    ArrAvailableHwnds := []
+    itemsA := []
     for hwnd, data in MapAvailable {
         ArrAvailableHwnds.Push(hwnd)
         itemsA.Push(data.display)
     }
-    ArrSelectedHwnds := [], itemsS := []
+    ArrSelectedHwnds := []
+    itemsS := []
     for hwnd, data in MapSelected {
         ArrSelectedHwnds.Push(hwnd)
         itemsS.Push(data.display)
     }
-    try {
-        LB_Available.Delete()
-        if (itemsA.Length > 0) LB_Available.Add(itemsA)
-        LB_Selected.Delete()
-        if (itemsS.Length > 0) LB_Selected.Add(itemsS)
-    } catch {}
+    try LB_Available.Delete()
+    if (itemsA.Length > 0) {
+        try LB_Available.Add(itemsA)
+    }
+    try LB_Selected.Delete()
+    if (itemsS.Length > 0) {
+        try LB_Selected.Add(itemsS)
+    }
 }
 
 HandleLockWin(*) {
@@ -114,7 +122,9 @@ HandleLockWin(*) {
                 BtnManualAdd.Enabled := true
                 found := true
                 break
-            } catch { continue }
+            } catch {
+                continue
+            }
         }
         if !found {
             MsgBox("Não foi possível identificar uma janela ativa válida atrás do Macro Tool.")
@@ -140,8 +150,11 @@ AddManualTarget(*) {
         return
     }
     title := WinGetTitle(LastCapturedHwnd)
-    try pName := WinGetProcessName(LastCapturedHwnd)
-    catch pName := ""
+    try {
+        pName := WinGetProcessName(LastCapturedHwnd)
+    } catch {
+        pName := ""
+    }
     data := {title: title, pName: pName,
         display: "[" nickname "] " title " (" LastCapturedHwnd ")", nickname: nickname}
     MapSelected[LastCapturedHwnd] := data
@@ -163,12 +176,20 @@ AddSelected(*) {
             hwndsToAdd.Push(ArrAvailableHwnds[idx])
     else if (IsNumber(val) && val > 0)
         hwndsToAdd.Push(ArrAvailableHwnds[val])
-    if (hwndsToAdd.Length == 0) return
+    if (hwndsToAdd.Length == 0) {
+        return
+    }
     for hwnd in hwndsToAdd {
         data := MapAvailable[hwnd]
-        res := InputBox("Dê um apelido para esta janela (ex: AB, Musa, Tank):", "Apelidar Janela", "w300 h130", data.pName).Value
-        if (res == "") res := data.pName
-        nickname := StrUpper(Trim(res))
+        ib := InputBox("Dê um apelido para esta janela (ex: AB, Musa, Tank):", "Apelidar Janela", "w300 h130", data.pName)
+        if (ib.Result == "Cancel") {
+            continue
+        }
+        nickname := Trim(ib.Value)
+        if (nickname == "") {
+            nickname := data.pName
+        }
+        nickname := StrUpper(nickname)
         data.nickname := nickname
         data.display := "[" nickname "] " data.title " (" hwnd ")"
         MapSelected[hwnd] := data

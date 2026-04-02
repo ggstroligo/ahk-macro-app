@@ -31,53 +31,60 @@ BuildSequencesTab(gui, tabCtrl) {
 
 HandleSequenceCheck(LV, Item, Checked) {
     name := LV.GetText(Item, 1)
-    try {
-        val := IniRead("config.ini", "Sequences", name)
-        parts := StrSplit(val, "|")
-        interval := parts[1], script := parts[2]
-        SpammerMotor.ToggleSequence(name, Checked)
-        IniWrite(interval "|" script "|" Checked, "config.ini", "Sequences", name)
-    } catch {}
+    val := ""
+    try val := IniRead("config.ini", "Sequences", name)
+    if (val == "") {
+        return
+    }
+    parts := StrSplit(val, "|")
+    interval := parts[1], script := parts[2]
+    SpammerMotor.ToggleSequence(name, Checked)
+    try IniWrite(interval "|" script "|" Checked, "config.ini", "Sequences", name)
 }
 
 ManualTestSequence(*) {
     global LV_Sequences
     row := LV_Sequences.GetNext()
-    if (row == 0) return
+    if (row == 0) {
+        return
+    }
     name := LV_Sequences.GetText(row, 1)
-    try {
-        val := IniRead("config.ini", "Sequences", name)
-        script := StrSplit(val, "|")[2]
-        SpammerMotor.ExecuteRawScript(script)
-    } catch {}
+    val := ""
+    try val := IniRead("config.ini", "Sequences", name)
+    if (val != "")
+        SpammerMotor.ExecuteRawScript(StrSplit(val, "|")[2])
 }
 
 RemoveSequence(*) {
     global LV_Sequences
     row := LV_Sequences.GetNext()
-    if (row == 0) return
+    if (row == 0) {
+        return
+    }
     name := LV_Sequences.GetText(row, 1)
     LV_Sequences.Delete(row)
     try IniDelete("config.ini", "Sequences", name)
-    catch {}
     SpammerMotor.UnregisterSequence(name)
 }
 
 LoadSequences() {
     global LV_Sequences
-    try {
-        data := IniRead("config.ini", "Sequences")
-        if (data == "") return
-        for line in StrSplit(data, "`n") {
-            parts := StrSplit(line, "=", , 2)
-            if (parts.Length < 2) continue
-            name := parts[1], val := parts[2]
-            subParts := StrSplit(val, "|", , 3)
-            interval := subParts[1], script := subParts[2]
-            active := (subParts.Length >= 3) ? Integer(subParts[3]) : 1
-            preview := FormatScriptPreview(script)
-            LV_Sequences.Add(active ? "Check" : "-Check", name, interval, preview)
-            SpammerMotor.RegisterSequence(name, script, Integer(interval) * 1000, active)
+    data := ""
+    try data := IniRead("config.ini", "Sequences")
+    if (data == "") {
+        return
+    }
+    for line in StrSplit(data, "`n") {
+        parts := StrSplit(line, "=", , 2)
+        if (parts.Length < 2) {
+            continue
         }
-    } catch {}
+        name := parts[1], val := parts[2]
+        subParts := StrSplit(val, "|", , 3)
+        interval := subParts[1], script := subParts[2]
+        active := (subParts.Length >= 3) ? Integer(subParts[3]) : 1
+        preview := FormatScriptPreview(script)
+        LV_Sequences.Add(active ? "Check" : "-Check", name, interval, preview)
+        SpammerMotor.RegisterSequence(name, script, Integer(interval) * 1000, active)
+    }
 }

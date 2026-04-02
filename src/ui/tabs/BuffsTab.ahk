@@ -46,27 +46,32 @@ RemoveBuff(*) {
     LV_Buffs.Delete(row)
     UpdateBuffButtons()
     try IniDelete("config.ini", "Buffs", name)
-    catch {}
     BuffMotor.Unregister(name)
 }
 
 LoadBuffs() {
     global LV_Buffs, IL_Buffs, SkillsDB
-    try {
-        data := IniRead("config.ini", "Buffs")
-        if (data == "") return
-        for line in StrSplit(data, "`n") {
-            parts := StrSplit(line, "=", , 2)
-            if (parts.Length < 2) continue
-            name := parts[1], val := parts[2]
-            subParts := StrSplit(val, "|", , 6)
-            key := subParts[1], timer := subParts[2], active := subParts[3]
-            sfx := subParts[4], iconIdx := subParts[5]
-            actions := subParts.Length >= 6 ? subParts[6] : ""
-            IL_Add(IL_Buffs, "shell32.dll", iconIdx)
-            LV_Buffs.Add(active ? "Check Icon" A_Index : "-Check Icon" A_Index,
-                A_Index, name, key, timer, active ? "Ativo" : "Off")
-            SpammerMotor.RegisterBuff(name, key, Integer(timer) * 1000, active, sfx, actions)
+    data := ""
+    try data := IniRead("config.ini", "Buffs")
+    if (data == "") {
+        return
+    }
+    for line in StrSplit(data, "`n") {
+        parts := StrSplit(line, "=", , 2)
+        if (parts.Length < 2) {
+            continue
         }
-    } catch {}
+        name := parts[1], val := parts[2]
+        subParts := StrSplit(val, "|", , 6)
+        key := subParts[1]
+        timer := subParts[2]
+        active := subParts[3]
+        sfx := subParts[4]
+        iconIdx := subParts[5]
+        actions := subParts.Length >= 6 ? subParts[6] : ""
+        IL_Add(IL_Buffs, "shell32.dll", iconIdx)
+        LV_Buffs.Add(active ? "Check Icon" A_Index : "-Check Icon" A_Index,
+            A_Index, name, key, timer, active ? "Ativo" : "Off")
+        SpammerMotor.RegisterBuff(name, key, Integer(timer) * 1000, active, sfx, actions)
+    }
 }

@@ -41,7 +41,6 @@ BuildSpammerTab(gui, tabCtrl) {
             posY := baseY + ((rIndex - 1) * 45)
             savedVal := 0
             try savedVal := IniRead("config.ini", "States", KeyName, 0)
-            catch {}
             cb := gui.Add("Checkbox", "x" posX " y" posY " w60 h38 Check3", " " KeyName)
             cb.Value := savedVal
             cb.OnEvent("Click", HandleCheckClick)
@@ -73,7 +72,6 @@ HandleCheckClick(Ctrl, *) {
         Ctrl.Value := 1
     keyName := Trim(Ctrl.Text)
     try IniWrite(Ctrl.Value, "config.ini", "States", keyName)
-    catch {}
     SpammerMotor.ReloadKey(Ctrl)
 }
 
@@ -85,12 +83,15 @@ PromptAddKey(*) {
     nk := StrUpper(Trim(ib))
     for rowIdx, rowArray in PresetRows
         for k in rowArray
-            if (k == nk) return
+            if (k == nk) {
+                return
+            }
     for k in KeysArray
-        if (k == nk) return
+        if (k == nk) {
+            return
+        }
     KeysArray.Push(nk)
     try IniWrite(StrJoin(KeysArray, ","), "config.ini", "Settings", "Keys")
-    catch {}
     UpdateCustomKeysList()
 }
 

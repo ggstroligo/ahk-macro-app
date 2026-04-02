@@ -29,7 +29,8 @@ class AHIAdapter {
                     break
                 }
             }
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -48,7 +49,8 @@ class AHIAdapter {
             this._ctx.SendKeyEvent(this._keybId, scanCode, 1)
             Sleep(10)
             this._ctx.SendKeyEvent(this._keybId, scanCode, 0)
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -63,7 +65,8 @@ class AHIAdapter {
             this._ctx.SendMouseButtonEvent(this._mouseId, btn, 1)
             Sleep(10)
             this._ctx.SendMouseButtonEvent(this._mouseId, btn, 0)
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 }

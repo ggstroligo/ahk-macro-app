@@ -24,7 +24,8 @@ class InputRouter {
                         this.RebindMap[parts[1]] := parts[2]
                 }
             }
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 
@@ -117,7 +118,8 @@ class InputRouter {
             PostMessage(0x100, vk, lParamDown,, target)
             Sleep(10)
             PostMessage(0x101, vk, lParamUp,, target)
-        } catch {
+        } catch as _ {
+            _ := 0
         }
         if doClick
             this._PostMessageClick(0)
@@ -131,7 +133,8 @@ class InputRouter {
             PostMessage(msgDown, 0, 0,, target)
             Sleep(10)
             PostMessage(msgUp, 0, 0,, target)
-        } catch {
+        } catch as _ {
+            _ := 0
         }
     }
 

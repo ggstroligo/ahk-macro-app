@@ -10,14 +10,16 @@ AddSequenceDialog(*) {
 EditSequenceDialog(*) {
     global LV_Sequences
     row := LV_Sequences.GetNext()
-    if (row == 0) return
+    if (row == 0) {
+        return
+    }
     name := LV_Sequences.GetText(row, 1)
     time := LV_Sequences.GetText(row, 2)
-    try {
-        val    := IniRead("config.ini", "Sequences", name)
-        script := StrSplit(val, "|")[2]
-        OpenSequenceEditor(name, time, script)
-    } catch {}
+    val := ""
+    try val := IniRead("config.ini", "Sequences", name)
+    if (val != "") {
+        OpenSequenceEditor(name, time, StrSplit(val, "|")[2])
+    }
 }
 
 OpenSequenceEditor(oldName, oldTime, oldScript) {
@@ -40,7 +42,9 @@ OpenSequenceEditor(oldName, oldTime, oldScript) {
     if (oldScript != "") {
         for cmd in StrSplit(oldScript, ",") {
             parts := StrSplit(Trim(cmd), ":")
-            if (parts.Length < 2) continue
+            if (parts.Length < 2) {
+                continue
+            }
             type := parts[1] == "W" ? "🖥 Janela" : (parts[1] == "K" ? "⌨ Tecla" : "⏱ Esperar")
             lvSteps.Add("", lvSteps.GetCount() + 1, type, parts[2])
         }
@@ -50,7 +54,7 @@ OpenSequenceEditor(oldName, oldTime, oldScript) {
     ddlType := SeqGui.Add("DropDownList", "x+5 w100", ["🖥 Janela", "⌨ Tecla", "⏱ Esperar"])
     ddlType.Choose(1)
     SeqGui.Add("Text", "x+10 yp", "Valor:")
-    editVal     := SeqGui.Add("Edit", "x+5 w140")
+    editVal     := SeqGui.Add("Edit", "x+5 w40")
     chkCurrent  := SeqGui.Add("Checkbox", "x+10 yp+2 h25", "Janela Atual")
 
     ddlType.OnEvent("Change", (ctrl, *) => (
@@ -89,9 +93,13 @@ OpenSequenceEditor(oldName, oldTime, oldScript) {
 
 MoveLVItem(LV, direction) {
     row := LV.GetNext()
-    if (row == 0) return
+    if (row == 0) {
+        return
+    }
     newRow := row + direction
-    if (newRow < 1 || newRow > LV.GetCount()) return
+    if (newRow < 1 || newRow > LV.GetCount()) {
+        return
+    }
     t1 := LV.GetText(row, 2),    v1 := LV.GetText(row, 3)
     t2 := LV.GetText(newRow, 2), v2 := LV.GetText(newRow, 3)
     LV.Modify(row,    , row,    t2, v2)
@@ -101,7 +109,9 @@ MoveLVItem(LV, direction) {
 
 FinalizeSequence(name, time, lv, guiObj, originalName) {
     global LV_Sequences
-    if (name == "" || lv.GetCount() == 0) return
+    if (name == "" || lv.GetCount() == 0) {
+        return
+    }
     script := ""
     loop lv.GetCount() {
         t    := lv.GetText(A_Index, 2)
@@ -111,7 +121,7 @@ FinalizeSequence(name, time, lv, guiObj, originalName) {
     }
     script := RTrim(script, ",")
     if (originalName != "" && name != originalName) {
-        try IniDelete("config.ini", "Sequences", originalName) catch {}
+        try IniDelete("config.ini", "Sequences", originalName)
         SpammerMotor.UnregisterSequence(originalName)
         loop LV_Sequences.GetCount() {
             if (LV_Sequences.GetText(A_Index, 1) == originalName) {
@@ -131,7 +141,7 @@ FinalizeSequence(name, time, lv, guiObj, originalName) {
     }
     if !found
         LV_Sequences.Add("Check", name, time, preview)
-    try IniWrite(time "|" script "|1", "config.ini", "Sequences", name) catch {}
+    try IniWrite(time "|" script "|1", "config.ini", "Sequences", name)
     SpammerMotor.RegisterSequence(name, script, Integer(time) * 1000, true)
     guiObj.Destroy()
 }

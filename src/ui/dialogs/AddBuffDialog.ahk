@@ -73,7 +73,6 @@ SaveNewBuff(skillName, timer, key, guiObj) {
     count := LV_Buffs.GetCount() + 1
     LV_Buffs.Add("Check Icon" count, count, skillName, key, timer, "Ativo")
     try IniWrite(key "|" timer "|1||" iconIdx, "config.ini", "Buffs", skillName)
-    catch {}
     SpammerMotor.RegisterBuff(skillName, key, Integer(timer) * 1000, true)
     guiObj.Destroy()
 }

@@ -13,7 +13,7 @@ WM_LBUTTONDOWN(wParam, lParam, msg, hwnd)
 
 SetDarkWindowFrame(hwnd, boolEnable)
 {
-    if VerCompare(A_OSVersion, "10.0.17763") >= 0
+    if (VerCompare(A_OSVersion, "10.0.17763") >= 0)
     {
         attr := VerCompare(A_OSVersion, "10.0.18985") >= 0 ? 20 : 19
         DllCall("dwmapi\DwmSetWindowAttribute", "ptr", hwnd, "int", attr, "int*", boolEnable, "int", 4)
@@ -78,7 +78,9 @@ LoadSkillsDB() {
         content := FileRead("data/skills_db.json")
         skills := []
         for line in StrSplit(content, "{") {
-            if !InStr(line, "name") continue
+            if(!InStr(line, "name")) {
+                continue
+            }
             name     := RegExMatch(line, '"name":\s*"([^"]*)"', &m)     ? m[1] : ""
             class    := RegExMatch(line, '"class":\s*"([^"]*)"', &m)    ? m[1] : ""
             cooldown := RegExMatch(line, '"cooldown":\s*(\d+)', &m)     ? m[1] : 0

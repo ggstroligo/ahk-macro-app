@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -iE \"\\(readme|\\\\.md$\\)\")",
+      "Bash(ls -la /c/Users/gutos/Desktop/ahk_macro_app/bin/pocs/*.ahk)",
+      "Bash(grep -r \"Exec\\\\|WScript\\\\|ComObject\" /c/Users/gutos/Desktop/ahk_macro_app/*.ahk)",
+      "Bash(grep -r \"RunWait\\\\|vision_helper\" /c/Users/gutos/Desktop/ahk_macro_app/*.ahk)",
+      "Bash(grep -n \"AutoHotInterception\" /c/Users/gutos/Desktop/ahk_macro_app/*.ahk /c/Users/gutos/Desktop/ahk_macro_app/src/**/*.ahk)"
+    ]
+  }
+}
