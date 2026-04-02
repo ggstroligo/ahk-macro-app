@@ -70,3 +70,23 @@ StrJoin(arr, sep)
         str .= v sep
     return RTrim(str, sep)
 }
+
+LoadSkillsDB() {
+    try {
+        if !FileExist("data/skills_db.json")
+            return []
+        content := FileRead("data/skills_db.json")
+        skills := []
+        for line in StrSplit(content, "{") {
+            if !InStr(line, "name") continue
+            name     := RegExMatch(line, '"name":\s*"([^"]*)"', &m)     ? m[1] : ""
+            class    := RegExMatch(line, '"class":\s*"([^"]*)"', &m)    ? m[1] : ""
+            cooldown := RegExMatch(line, '"cooldown":\s*(\d+)', &m)     ? m[1] : 0
+            icon     := RegExMatch(line, '"icon":\s*(\d+)', &m)         ? m[1] : 1
+            skills.Push({name: name, class: class, cooldown: cooldown, icon: icon})
+        }
+        return skills
+    } catch {
+        return []
+    }
+}

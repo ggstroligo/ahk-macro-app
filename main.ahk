@@ -25,11 +25,30 @@
 #Include src\motors\SequenceMotor.ahk
 #Include src\motors\VisionMotor.ahk
 
-; --- Modulos legados (serao refatorados nos sprints seguintes) ---
+; --- Legado (constantes + facade) ---
 #Include constants.ahk
 #Include motor_spammer.ahk
 #Include utils.ahk
-#Include _legacy_gui.ahk
+
+; --- UI: Tabs (Sprint 4-7) ---
+#Include src\ui\tabs\SpammerTab.ahk
+#Include src\ui\tabs\BuffsTab.ahk
+#Include src\ui\tabs\GearTab.ahk
+#Include src\ui\tabs\SequencesTab.ahk
+#Include src\ui\tabs\WindowsTab.ahk
+#Include src\ui\tabs\ConfigTab.ahk
+
+; --- UI: Dialogs (Sprint 4-6) ---
+#Include src\ui\dialogs\RebindDialog.ahk
+#Include src\ui\dialogs\AddBuffDialog.ahk
+#Include src\ui\dialogs\AddGearDialog.ahk
+#Include src\ui\dialogs\SequenceEditorDialog.ahk
+
+; --- UI: Components (Sprint 8) ---
+#Include src\ui\components\VisionPanel.ahk
+
+; --- UI: MainWindow (Sprint 4) ---
+#Include src\ui\MainWindow.ahk
 
 ; --- Globals legadas (compatibilidade ate refatoracao completa) ---
 ; Estas serao eliminadas sprint a sprint conforme migramos para AppState.
