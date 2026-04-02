@@ -5,7 +5,7 @@
  * Chamado pelo ConfigManager antes de carregar o estado.
  */
 class ConfigSchema {
-    static CurrentVersion := 2
+    static CurrentVersion := 3
 
     /**
      * Executa migracoes incrementais de fromVer ate CurrentVersion.
@@ -15,6 +15,8 @@ class ConfigSchema {
     static Migrate(path, fromVer) {
         if (fromVer < 2)
             this._MigrateV1toV2(path)
+        if (fromVer < 3)
+            this._MigrateV2toV3(path)
     }
 
     /**
@@ -36,5 +38,20 @@ class ConfigSchema {
 
         ; Marca versao
         IniWrite(2, path, "Meta", "Version")
+    }
+
+    /**
+     * v2 -> v3:
+     *  - Adiciona campos de Overlay defaults se nao existirem
+     *  - Marca versao como 3
+     */
+    static _MigrateV2toV3(path) {
+        IniWrite("F11", path, "Settings", "OverlayHK")
+        IniWrite(0, path, "Overlay", "Enabled")
+        IniWrite(80, path, "Overlay", "Opacity")
+        IniWrite(0, path, "Overlay", "Locked")
+        IniWrite(10, path, "Overlay", "PosX")
+        IniWrite(10, path, "Overlay", "PosY")
+        IniWrite(3, path, "Meta", "Version")
     }
 }

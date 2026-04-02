@@ -42,6 +42,16 @@ class AppState {
     ; --- Hotkeys Globais ---
     static GlobalHK  := "F12"
     static VisionHK  := ""
+    static OverlayHK := "F11"
+
+    ; --- Overlay ---
+    static Overlay := {
+        Enabled: 0,
+        Opacity: 80,
+        Locked: 0,
+        PosX: 10,
+        PosY: 10
+    }
 
     ; --- Referencia da GUI principal (para WM_COPYDATA etc.) ---
     static MainGui   := ""

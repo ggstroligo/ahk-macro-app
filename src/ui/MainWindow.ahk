@@ -40,9 +40,11 @@ BuildMainGui() {
     btn_4.OnEvent("Click", (*) => SwitchTab(4))
     btn_5 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  🖥️  Janelas")
     btn_5.OnEvent("Click", (*) => SwitchTab(5))
-    btn_6 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚙️  Config")
+    btn_6 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  👻  Overlays")
     btn_6.OnEvent("Click", (*) => SwitchTab(6))
-    SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5, btn_6]
+    btn_7 := MainGui.Add("Button", "x10 y+10 w150 h45 +Left", "  ⚙️  Config")
+    btn_7.OnEvent("Click", (*) => SwitchTab(7))
+    SidebarButtons := [btn_1, btn_2, btn_3, btn_4, btn_5, btn_6, btn_7]
 
     ; --- Botão master ON/OFF ---
     MainGui.SetFont("s11 Bold")
@@ -53,7 +55,7 @@ BuildMainGui() {
     MainGui.Add("Button", "x10 y645 w150 h45", "❌ Sair").OnEvent("Click", (*) => ExitApp())
 
     ; --- Tab container ---
-    TabCtrl := MainGui.Add("Tab3", "x170 y-35 w880 h735 -Wrap +Theme", ["S", "B", "G", "Q", "W", "C"])
+    TabCtrl := MainGui.Add("Tab3", "x170 y-35 w880 h735 -Wrap +Theme", ["S", "B", "G", "Q", "W", "O", "C"])
 
     ; --- Construir cada aba ---
     BuildSpammerTab(MainGui, TabCtrl)
@@ -61,6 +63,7 @@ BuildMainGui() {
     BuildGearTab(MainGui, TabCtrl)
     BuildSequencesTab(MainGui, TabCtrl)
     BuildWindowsTab(MainGui, TabCtrl)
+    BuildOverlaysTab(MainGui, TabCtrl)
     BuildConfigTab(MainGui, TabCtrl)
     BuildVisionPanel(MainGui, TabCtrl)
 

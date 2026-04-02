@@ -36,7 +36,12 @@
 #Include src\ui\tabs\GearTab.ahk
 #Include src\ui\tabs\SequencesTab.ahk
 #Include src\ui\tabs\WindowsTab.ahk
+#Include src\ui\tabs\OverlaysTab.ahk
 #Include src\ui\tabs\ConfigTab.ahk
+
+; --- UI: Overlays ---
+#Include src\ui\overlays\OverlayManager.ahk
+#Include src\ui\overlays\StatusOverlay.ahk
 
 ; --- UI: Dialogs (Sprint 4-6) ---
 #Include src\ui\dialogs\RebindDialog.ahk
@@ -105,6 +110,9 @@ SavedVisaoHK := AppState.VisionHK
 
 ; Construir GUI (legado)
 BuildMainGui()
+
+; Inicializa Overlays
+OverlayManager.Init()
 
 ; Registrar cleanup no exit
 OnExit((*) => _AppCleanup())

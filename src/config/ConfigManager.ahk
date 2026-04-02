@@ -35,6 +35,7 @@ class ConfigManager {
         this._LoadBuffs()
         this._LoadSequences()
         this._LoadVision()
+        this._LoadOverlay()
     }
 
     /**
@@ -48,6 +49,7 @@ class ConfigManager {
         this._SaveBuffs()
         this._SaveSequences()
         this._SaveVision()
+        this._SaveOverlay()
     }
 
     /**
@@ -74,6 +76,7 @@ class ConfigManager {
 
         try AppState.GlobalHK  := IniRead(p, "Settings", "GlobalHK", "F12")
         try AppState.VisionHK  := IniRead(p, "Settings", "VisionHK", "")
+        try AppState.OverlayHK := IniRead(p, "Settings", "OverlayHK", "F11")
         try AppState.GlobalDelay := Integer(IniRead(p, "Settings", "Delay", "50"))
         try AppState.SendMethod := IniRead(p, "Settings", "SendMethod", "AHI")
     }
@@ -194,6 +197,18 @@ class ConfigManager {
         }
     }
 
+    static _LoadOverlay() {
+        p := this._path
+        try {
+            o := AppState.Overlay
+            try o.Enabled := Integer(IniRead(p, "Overlay", "Enabled", "0"))
+            try o.Opacity := Integer(IniRead(p, "Overlay", "Opacity", "80"))
+            try o.Locked  := Integer(IniRead(p, "Overlay", "Locked", "0"))
+            try o.PosX    := Integer(IniRead(p, "Overlay", "PosX", "10"))
+            try o.PosY    := Integer(IniRead(p, "Overlay", "PosY", "10"))
+        }
+    }
+
     ; =================================================================
     ; SAVE helpers
     ; =================================================================
@@ -203,6 +218,7 @@ class ConfigManager {
         IniWrite(StrJoin(AppState.CustomKeys, ","), p, "Settings", "Keys")
         IniWrite(AppState.GlobalHK, p, "Settings", "GlobalHK")
         IniWrite(AppState.VisionHK, p, "Settings", "VisionHK")
+        IniWrite(AppState.OverlayHK, p, "Settings", "OverlayHK")
         IniWrite(AppState.GlobalDelay, p, "Settings", "Delay")
         IniWrite(AppState.SendMethod, p, "Settings", "SendMethod")
     }
@@ -252,6 +268,16 @@ class ConfigManager {
         IniWrite(v.HpKeyLow, p, "Vision", "HpLowKey")
         IniWrite(v.SpKeyHigh, p, "Vision", "SpHighKey")
         IniWrite(v.SpKeyLow, p, "Vision", "SpLowKey")
+    }
+
+    static _SaveOverlay() {
+        p := this._path
+        o := AppState.Overlay
+        IniWrite(o.Enabled, p, "Overlay", "Enabled")
+        IniWrite(o.Opacity, p, "Overlay", "Opacity")
+        IniWrite(o.Locked, p, "Overlay", "Locked")
+        IniWrite(o.PosX, p, "Overlay", "PosX")
+        IniWrite(o.PosY, p, "Overlay", "PosY")
     }
 }
 

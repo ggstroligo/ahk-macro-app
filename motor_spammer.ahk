@@ -43,7 +43,9 @@ class SpammerMotor {
 
     static StartEngine(delayMs) {
         this.IsActive := true
+        AppState.IsActive := true
         this.GlobalDelay := Max(1, Integer(delayMs))
+        EventBus.Emit("SpammerStateChanged", true)
 
         ; Inicia key timers para teclas ativas
         for keyName, ctrl in this.Controls {
@@ -59,6 +61,8 @@ class SpammerMotor {
 
     static StopEngine() {
         this.IsActive := false
+        AppState.IsActive := false
+        EventBus.Emit("SpammerStateChanged", false)
 
         ; Para todos os key timers
         for keyName, timerFn in this.Timers
